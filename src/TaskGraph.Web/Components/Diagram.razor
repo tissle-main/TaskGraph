@@ -1,19 +1,10 @@
 @namespace TaskGraph.Web.Components
 @* Stories as rows, execution steps as columns. Tasks in the same column can run in parallel.
-   Arrows show what waits for what. Hover or click a task to see its chain. *@
+   Lines show what waits for what; chevrons on them point the way. Hover or click a task to see its chain. *@
 
 <div class="scroll">
     <svg width="@Svg.N(W)" height="@Svg.N(H)" viewBox="0 0 @Svg.N(W) @Svg.N(H)" role="img"
          aria-label="Історії, кроки виконання і залежності" @onmouseleave="() => OnHover.InvokeAsync(null)">
-        <defs>
-            @foreach (var (key, color) in Markers)
-            {
-                <marker id="ah-@key" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                    <path d="M0,0 L8,4 L0,8 z" fill="@color" />
-                </marker>
-            }
-        </defs>
-
         @* step header *@
         <text x="12" y="22" class="t-mut">Крок</text>
         <text x="12" y="40" class="t-mut">паралельно</text>
@@ -43,13 +34,20 @@
             </g>
         }
 
-        @* arrows *@
+        @* dependency lines; chevrons along each line show the direction *@
         @foreach (var e in Plan.Edges)
         {
-            var d = EdgePath(e, out var cls, out var marker);
-            if (d is not null)
+            var c = EdgeCurve(e, out var cls);
+            if (c is { } curve)
             {
-                <path d="@d" class="@cls" marker-end="url(#ah-@marker)"><title>@e.From → @e.To: @string.Join(", ", e.Capabilities)</title></path>
+                <g class="@cls">
+                    <title>@e.From → @e.To: @string.Join(", ", e.Capabilities)</title>
+                    <path d="@curve.Path" />
+                    @foreach (var m in curve.Chevrons)
+                    {
+                        <path d="M-3,-3.5 L1.5,0 L-3,3.5" class="ed-mark" transform="@m" />
+                    }
+                </g>
             }
         }
 
@@ -80,7 +78,7 @@
     [Parameter] public EventCallback<string?> OnHover { get; set; }
 
     private const double LabelWidth = 236, Top = 52, BoxH = 26, Gap = 6, RowPad = 10, MinRow = 50;
-    private static readonly (string, string)[] Markers = [("e", "var(--mut)"), ("u", "var(--up)"), ("d", "var(--down)")];
+    private const double ChevronSpacing = 110, ChevronClear = 22;
 
     private Dictionary<string, (double Y, double H)> Rows = [];
     private Dictionary<string, (double X, double Y, double W, double H)> Boxes = [];
@@ -128,9 +126,11 @@
         return ("", Active);
     }
 
-    private string? EdgePath(DependencyEdge e, out string cls, out string marker)
+    private sealed record Curve(string Path, IReadOnlyList<string> Chevrons);
+
+    private Curve? EdgeCurve(DependencyEdge e, out string cls)
     {
-        cls = "ed"; marker = "e";
+        cls = "ed";
         var a = Plan.Task(e.From);
         var b = Plan.Task(e.To);
         var upE = !e.Soft && (e.To == Focus || _up.Contains(e.To)) && _up.Contains(e.From);
@@ -150,7 +150,6 @@
         {
             var isUp = upE || (softE && e.To == Focus);
             cls = isUp ? "ed ed-up" : "ed ed-down";
-            marker = isUp ? "u" : "d";
         }
         if (e.Soft) cls += " ed-soft";
 
@@ -160,11 +159,52 @@
         {
             double x1 = ba.X + ba.W - 6, x2 = bb.X + 6, y0 = ba.Y;
             var lift = Math.Min(16, 6 + Math.Abs(x2 - x1) / 14);
-            return $"M{Svg.N(x1)},{Svg.N(y0)} C{Svg.N(x1 + 6)},{Svg.N(y0 - lift)} {Svg.N(x2 - 6)},{Svg.N(y0 - lift)} {Svg.N(x2)},{Svg.N(y0 - 1)}";
+            return Bezier((x1, y0), (x1 + 6, y0 - lift), (x2 - 6, y0 - lift), (x2, y0 - 1));
         }
         double sx = ba.X + ba.W, sy = ba.Y + ba.H / 2, tx = bb.X, ty = bb.Y + bb.H / 2;
         var k = Math.Max(24, Math.Abs(tx - sx) / 2);
-        return $"M{Svg.N(sx)},{Svg.N(sy)} C{Svg.N(sx + k)},{Svg.N(sy)} {Svg.N(tx - k)},{Svg.N(ty)} {Svg.N(tx - 1)},{Svg.N(ty)}";
+        return Bezier((sx, sy), (sx + k, sy), (tx - k, ty), (tx, ty));
+    }
+
+    /// <summary>A cubic curve plus chevrons spaced evenly along its length, each turned along the curve.</summary>
+    private static Curve Bezier((double X, double Y) p0, (double X, double Y) p1, (double X, double Y) p2, (double X, double Y) p3)
+    {
+        (double X, double Y) At(double t)
+        {
+            double u = 1 - t;
+            return (u * u * u * p0.X + 3 * u * u * t * p1.X + 3 * u * t * t * p2.X + t * t * t * p3.X,
+                    u * u * u * p0.Y + 3 * u * u * t * p1.Y + 3 * u * t * t * p2.Y + t * t * t * p3.Y);
+        }
+
+        const int Samples = 48;
+        var pts = new (double X, double Y)[Samples + 1];
+        var len = new double[Samples + 1];
+        for (var i = 0; i <= Samples; i++)
+        {
+            pts[i] = At((double)i / Samples);
+            if (i > 0) len[i] = len[i - 1] + Math.Sqrt(Math.Pow(pts[i].X - pts[i - 1].X, 2) + Math.Pow(pts[i].Y - pts[i - 1].Y, 2));
+        }
+
+        var total = len[Samples];
+        // Keep chevrons off the box edges, where lines from one task bundle together.
+        var clear = Math.Min(ChevronClear, total / 3);
+        var span = total - 2 * clear;
+        var count = Math.Max(1, (int)Math.Round(span / ChevronSpacing));
+        var chevrons = new List<string>(count);
+        var j = 1;
+        for (var n = 0; n < count; n++)
+        {
+            var target = clear + span * (n + 0.5) / count;
+            while (j < Samples && len[j] < target) j++;
+            var (a, b) = (pts[j - 1], pts[j]);
+            var f = len[j] > len[j - 1] ? (target - len[j - 1]) / (len[j] - len[j - 1]) : 0;
+            var (x, y) = (a.X + (b.X - a.X) * f, a.Y + (b.Y - a.Y) * f);
+            var deg = Math.Atan2(b.Y - a.Y, b.X - a.X) * 180 / Math.PI;
+            chevrons.Add($"translate({Svg.N(x)},{Svg.N(y)}) rotate({Svg.N(deg)})");
+        }
+
+        var path = $"M{Svg.N(p0.X)},{Svg.N(p0.Y)} C{Svg.N(p1.X)},{Svg.N(p1.Y)} {Svg.N(p2.X)},{Svg.N(p2.Y)} {Svg.N(p3.X)},{Svg.N(p3.Y)}";
+        return new Curve(path, chevrons);
     }
 
     private string Label(string id) => ColWidth >= 76 || id.IndexOf('-') < 0 ? id : id[(id.IndexOf('-') + 1)..];
