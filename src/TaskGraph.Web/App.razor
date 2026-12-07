@@ -1,8 +1,10 @@
 @namespace TaskGraph.Web
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 
 <PageTitle>@(Doc?.Project?.Name is { } n ? $"{n} · TaskGraph" : "TaskGraph")</PageTitle>
 
-<div class="app">
+<div class="app" @onkeydown="Key">
 <header class="bar">
     <h1>@(Doc?.Project?.Name ?? "TaskGraph")</h1>
     @if (Plan is not null)
@@ -33,10 +35,9 @@
             <button aria-pressed="@(mode == ArrowMode.None ? "true" : "false")" @onclick="() => mode = ArrowMode.None">Без ліній</button>
         </div>
         <label class="chk"><input type="checkbox" @bind="showSoft" /> Пунктирні</label>
-        <label class="chk">Ширина <input type="range" min="48" max="140" step="4" @bind="colWidth" @bind:event="oninput" /></label>
         @if (Doc?.Requirements is { Count: > 0 } reqs)
         {
-            <select @bind="requirement" @bind:after="OnRequirementChanged" aria-label="Підсвітити задачі вимоги">
+            <select @bind="requirement" aria-label="Підсвітити задачі вимоги">
                 <option value="">Підсвітити вимогу…</option>
                 @foreach (var r in reqs)
                 {
@@ -44,11 +45,15 @@
                 }
             </select>
         }
+        @if (!SideOpen)
+        {
+            <span class="mut small hint">Натисніть задачу, щоб побачити її опис і ланцюг залежностей.</span>
+        }
     </div>
 }
 
-<div class="main">
-    <div class="stage">
+<div class="main @(SideOpen ? "open" : "")">
+    <div class="stage" @ref="stage">
         @if (editing)
         {
             <div class="editor">
@@ -74,7 +79,7 @@
         @if (Plan is not null)
         {
             <Diagram Plan="Plan" Focus="@Focus" Highlight="Highlight" Mode="mode" ShowSoft="showSoft"
-                     ColWidth="colWidth" OnSelect="Select" OnHover="h => hover = h" />
+                     FitWidth="stageWidth" OnSelect="Select" />
         }
         else
         {
@@ -82,9 +87,10 @@
         }
     </div>
 
-    @if (Plan is not null)
+    @if (Plan is not null && SideOpen)
     {
-        <aside class="side">
+        <aside class="side" aria-label="Опис задачі">
+            <button class="close" @onclick="Close" title="Закрити (Esc)" aria-label="Закрити панель">×</button>
             <DetailPanel Plan="Plan" Document="Doc" Focus="@Focus" Requirement="@(string.IsNullOrEmpty(requirement) ? null : requirement)"
                          Highlight="Highlight" OnSelect="Select" />
             <div class="legend">
@@ -109,11 +115,16 @@
     private bool editing;
     private ArrowMode mode = ArrowMode.CrossStory;
     private bool showSoft = true;
-    private double colWidth = 80;
-    private string? pinned, hover;
+    private string? pinned;
     private string requirement = "";
+    private ElementReference stage;
+    private DotNetObjectReference<App>? self;
+    private double stageWidth;
 
-    private string? Focus => hover ?? (string.IsNullOrEmpty(requirement) ? pinned : null);
+    private string? Focus => string.IsNullOrEmpty(requirement) ? pinned : null;
+
+    // The side panel opens when a task is clicked or a requirement is chosen.
+    private bool SideOpen => Focus is not null || !string.IsNullOrEmpty(requirement);
 
     private IReadOnlySet<string>? Highlight =>
         Plan is null || string.IsNullOrEmpty(requirement) ? null :
@@ -155,20 +166,47 @@
         text = content;
         FileName = name;
         Result = TaskGraphYaml.Load(content, name);
-        hover = null;
         requirement = "";
-        // Start with the task that most others wait for: the best first view of the graph.
-        pinned = Plan?.Edges.Where(e => !e.Soft && !e.ViaStory).GroupBy(e => e.From)
-            .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault()
-            ?? Plan?.Tasks.FirstOrDefault()?.Id;
+        pinned = null;
     }
 
+    /// <summary>Click on a task opens its panel; a second click on the same task closes it.</summary>
     private void Select(string id)
     {
-        pinned = id;
-        hover = null;
+        pinned = pinned == id && string.IsNullOrEmpty(requirement) ? null : id;
         requirement = "";
     }
 
-    private void OnRequirementChanged() => hover = null;
+    private void Close()
+    {
+        pinned = null;
+        requirement = "";
+    }
+
+    private void Key(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") Close();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("taskGraph.observeWidth", stage, self);
+    }
+
+    [JSInvokable]
+    public void OnStageWidth(double width)
+    {
+        if (Math.Abs(width - stageWidth) < 1) return;
+        stageWidth = width;
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("taskGraph.unobserve", stage); }
+        catch (JSDisconnectedException) { }
+        self?.Dispose();
+    }
 }
