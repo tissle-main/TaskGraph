@@ -25,7 +25,6 @@ code{font-size:13px;background:var(--panel);padding:1px 5px;border-radius:4px;ov
 .close:hover{color:var(--ink);background:var(--rule)}
 .empty{padding:24px 16px}
 .hint{margin-left:auto}
-.foot{padding:0 18px 16px;margin:0}
 @media(min-width:901px){html,body{height:100%;overflow:hidden}}
 .side::-webkit-scrollbar{display:none}
 @media(max-width:900px){
@@ -112,8 +111,23 @@ button:focus-visible,.close:focus-visible,select:focus-visible,input:focus-visib
 .t-wide{fill:var(--accent);font-weight:600}
 .t-story{font-size:13px;font-weight:600;fill:var(--ink)}
 .row-tech{fill:var(--panel)}
-.sw.tech{background:var(--panel);border:1px solid var(--rule)}
+.sw.tech{background:var(--panel);border:1px solid var(--mut)}
 .det .story{font-size:15px;margin:0 0 10px;color:var(--mut)}
-.det .story b{color:var(--ink);font-weight:600}
 .chip .caps{font-size:12px;opacity:.85;margin-left:6px}
+.chip .caps.first{margin:0 6px 0 0}
+.chip.r{background:transparent;color:var(--ink);border:1px solid var(--rule)}
+.chip.r:hover{border-color:var(--up)}
+.det .tid{font-size:13px;color:var(--mut);margin:0 0 2px;letter-spacing:.02em}
+.det h5{font-size:13px;font-weight:400;color:var(--mut);margin:10px 0 6px}
+.det .chain{font-size:13px;color:var(--mut);margin:8px 0 0}
+.det .gives-h{margin:0}
+.gives{list-style:none;margin:2px 0 8px;padding:0;font-size:15px;line-height:1.6}
+/* the panel has no scrollbar: a soft shadow at an edge says there is more to scroll */
+.side{background:
+  linear-gradient(var(--panel) 30%,transparent) top/100% 32px no-repeat local,
+  linear-gradient(transparent,var(--panel) 70%) bottom/100% 32px no-repeat local,
+  radial-gradient(farthest-side at 50% 0,rgb(0 0 0/.14),transparent) top/100% 10px no-repeat scroll,
+  radial-gradient(farthest-side at 50% 100%,rgb(0 0 0/.14),transparent) bottom/100% 10px no-repeat scroll,
+  var(--panel)}
+.story-block{border-top:1px solid var(--rule);padding-top:12px}
 code.cap{font-size:13px;margin-right:2px}
