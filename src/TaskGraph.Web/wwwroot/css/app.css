@@ -17,10 +17,14 @@ code{font-size:13px;background:var(--panel);padding:1px 5px;border-radius:4px;ov
 .figs b{color:var(--ink);font-weight:600}
 .figs .last b{color:var(--accent)}
 .files{display:flex;align-items:center;gap:8px;margin-left:auto}
-.main{display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,27vw,400px);min-height:0}
+.main{display:grid;grid-template-columns:minmax(0,1fr);min-height:0}
+.main.open{grid-template-columns:minmax(0,1fr) clamp(300px,27vw,400px)}
 .stage{overflow:auto;min-height:0}
-.side{overflow:auto;min-height:0;border-left:1px solid var(--rule);background:var(--panel)}
+.side{position:relative;overflow:auto;min-height:0;border-left:1px solid var(--rule);background:var(--panel)}
+.close{position:sticky;top:0;float:right;font:inherit;font-size:24px;line-height:1;width:40px;height:40px;margin:6px 6px 0 0;border:0;border-radius:8px;background:transparent;color:var(--mut);cursor:pointer}
+.close:hover{color:var(--ink);background:var(--rule)}
 .empty{padding:24px 16px}
+.hint{margin-left:auto}
 .foot{padding:0 18px 16px;margin:0}
 @media(max-width:900px){
   .app{display:block;height:auto}
@@ -40,7 +44,7 @@ code{font-size:13px;background:var(--panel);padding:1px 5px;border-radius:4px;ov
 .chk{display:inline-flex;gap:8px;align-items:center;font-size:14px;min-height:34px}
 .chk input[type=checkbox]{width:18px;height:18px;accent-color:var(--up)}
 select{font:inherit;font-size:14px;min-height:34px;max-width:260px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
-button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,.nd:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+button:focus-visible,.close:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,.nd:focus-visible{outline:3px solid var(--up);outline-offset:2px}
 
 .editor{display:grid;gap:8px;padding:12px 16px}
 .editor textarea{font:13px/1.5 ui-monospace,Consolas,monospace;min-height:320px;padding:12px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);resize:vertical}

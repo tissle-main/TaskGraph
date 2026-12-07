@@ -1,8 +1,8 @@
 @namespace TaskGraph.Web.Components
 @* Stories as rows, execution steps as columns. Tasks in the same column can run in parallel.
-   Lines show what waits for what; chevrons on them point the way. Hover or click a task to see its chain. *@
+   Lines show what waits for what; chevrons on them point the way. Click a task to see its chain. *@
 
-<div class="scroll" @onmouseleave="() => OnHover.InvokeAsync(null)">
+<div class="scroll">
     @* step header: a separate strip that stays on top while the rows scroll *@
     <svg class="steps" width="@Svg.N(W)" height="@Svg.N(HeadH)" viewBox="0 0 @Svg.N(W) @Svg.N(HeadH)" aria-hidden="true">
         <text x="12" y="17" class="t-mut">Крок</text>
@@ -64,7 +64,7 @@
             var b = Boxes[t.Id];
             var (cls, dim) = TaskClass(t);
             <g class="nd @cls" opacity="@(dim ? "0.28" : "1")" tabindex="0" role="button" aria-label="@($"{t.Id} {t.Title}")"
-               @onclick="() => OnSelect.InvokeAsync(t.Id)" @onmouseover="() => OnHover.InvokeAsync(t.Id)"
+               @onclick="() => OnSelect.InvokeAsync(t.Id)"
                @onkeydown="e => Key(e, t.Id)">
                 <rect x="@Svg.N(b.X)" y="@Svg.N(b.Y - 3)" width="@Svg.N(b.W)" height="@Svg.N(b.H + 6)" fill="transparent" />
                 <rect x="@Svg.N(b.X)" y="@Svg.N(b.Y)" width="@Svg.N(b.W)" height="@Svg.N(b.H)" rx="4" class="box" />
@@ -80,21 +80,23 @@
     [Parameter] public IReadOnlySet<string>? Highlight { get; set; }
     [Parameter] public ArrowMode Mode { get; set; } = ArrowMode.CrossStory;
     [Parameter] public bool ShowSoft { get; set; } = true;
-    [Parameter] public double ColWidth { get; set; } = 80;
+    /// <summary>Width of the area the diagram sits in; columns stretch to fill it. 0 = unknown.</summary>
+    [Parameter] public double FitWidth { get; set; }
     [Parameter] public EventCallback<string> OnSelect { get; set; }
-    [Parameter] public EventCallback<string?> OnHover { get; set; }
 
-    private const double LabelWidth = 214, HeadH = 42, Top = 56, BoxH = 22, Gap = 4, RowPad = 5, MinRow = 32;
+    private const double LabelWidth = 214, MinCol = 60, MaxCol = 190, DefaultCol = 80, RightPad = 16, HeadH = 42, Top = 56, BoxH = 22, Gap = 4, RowPad = 5, MinRow = 32;
     private const double ChevronSpacing = 110, ChevronClear = 22;
 
     private Dictionary<string, (double Y, double H)> Rows = [];
     private Dictionary<string, (double X, double Y, double W, double H)> Boxes = [];
     private IReadOnlySet<string> _up = new HashSet<string>(), _down = new HashSet<string>();
-    private double W, H;
+    private double W, H, ColWidth = DefaultCol;
     private int MaxWidth;
 
     protected override void OnParametersSet()
     {
+        ColWidth = FitWidth <= 0 ? DefaultCol
+            : Math.Clamp(Math.Floor((FitWidth - LabelWidth - RightPad) / Math.Max(1, Plan.Steps)), MinCol, MaxCol);
         Rows = [];
         Boxes = [];
         var y = Top;
@@ -110,7 +112,7 @@
                     Boxes[t.Id] = (X(t.Step) + 6, y + RowPad + i * (BoxH + Gap), ColWidth - 12, BoxH);
             y += h;
         }
-        W = X(Plan.Steps + 1) + 24;
+        W = X(Plan.Steps + 1) + RightPad;
         H = y + 16;
         MaxWidth = Enumerable.Range(1, Math.Max(1, Plan.Steps)).Max(Plan.Width);
         _up = Focus is null ? new HashSet<string>() : Plan.Upstream(Focus);
