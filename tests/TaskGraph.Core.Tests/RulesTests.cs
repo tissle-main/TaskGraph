@@ -46,8 +46,6 @@ public class RulesTests
             """);
         Assert.Equal(3, r.Plan!.Steps);
         Assert.Equal(2, r.Plan.Task("d").Step);
-        Assert.Equal(1, r.Plan.Task("d").Slack);
-        Assert.True(r.Plan.Task("c").IsCritical);
     }
 
     [Fact]
@@ -72,7 +70,7 @@ public class RulesTests
     }
 
     [Fact]
-    public void MilestoneSitsAfterItsLatestDependency()
+    public void ReferenceToAStoryWaitsForAllItsTasks()
     {
         var r = Load("""
               - id: S1
@@ -80,14 +78,14 @@ public class RulesTests
                 tasks:
                   - { id: a, title: A }
                   - { id: b, title: B, after: [a] }
+                  - { id: x, title: X }
               - id: S2
                 title: Two
-                after: [M]
                 tasks:
-                  - { id: c, title: C }
-            """, "milestones:\n  - { id: M, title: Done, after: [S1] }");
-        Assert.Equal(2, r.Plan!.Milestones[0].AfterStep);
-        Assert.Equal(3, r.Plan.Task("c").Step);
+                  - { id: c, title: C, after: [S1] }
+            """);
+        Assert.Equal(3, r.Plan!.Task("c").Step);
+        Assert.Equal(new[] { "a", "b", "x" }, r.Plan.Upstream("c").Order().ToArray());
     }
 
     [Theory]

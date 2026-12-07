@@ -4,8 +4,7 @@ namespace TaskGraph.Core.Tests;
 
 /// <summary>
 /// The RoomBooking sample, grouped by User Stories and ordered by dependencies only:
-/// 9 steps, M1 after step 3, M2 after step 8, 15 tasks in parallel at step 4,
-/// and the longest chain runs through payment (US-11 → US-12 → US-13).
+/// 9 steps, 15 tasks in parallel at step 4.
 /// </summary>
 public class RoomBookingPlanTests
 {
@@ -25,19 +24,12 @@ public class RoomBookingPlanTests
     public void PlanHasNineSteps() => Assert.Equal(9, P.Steps);
 
     [Fact]
-    public void MilestonesSitAfterTheirSteps()
+    public void StoriesStartAfterTheFoundationAndCheckComesLast()
     {
-        Assert.Equal(3, P.Milestones.Single(m => m.Id == "M1").AfterStep);
-        Assert.Equal(8, P.Milestones.Single(m => m.Id == "M2").AfterStep);
-    }
-
-    [Fact]
-    public void LongestChainRunsThroughPayment()
-    {
-        var critical = P.Tasks.Where(t => t.IsCritical).Select(t => t.Id).ToArray();
-        Assert.Equal(new[] { "T-01.1", "T-02.1", "T-02.2", "C-1.1", "C-1.3", "C-3.1", "C-3.2", "C-3.3", "F-1.1", "F-1.2", "F-1.3" }, critical);
-        var stories = P.Stories.Where(s => s.IsCritical).Select(s => s.Id).ToArray();
-        Assert.Equal(new[] { "BASE", "US-11", "US-12", "US-13", "CHECK" }, stories);
+        Assert.Equal(3, P.Story("BASE").LastStep);
+        Assert.All(P.Stories.Where(s => s.Id != "BASE"), s => Assert.True(s.FirstStep >= 4, s.Id));
+        Assert.Equal(8, P.Stories.Where(s => s.Id != "CHECK").Max(s => s.LastStep));
+        Assert.Equal((9, 9), (P.Story("CHECK").FirstStep, P.Story("CHECK").LastStep));
     }
 
     [Fact]
@@ -49,24 +41,27 @@ public class RoomBookingPlanTests
     }
 
     [Theory]
-    [InlineData("T-01.1", 1, 0)]
-    [InlineData("T-03.1", 2, 1)]
-    [InlineData("A-1.1", 4, 1)]
-    [InlineData("B-2.1", 4, 2)]
-    [InlineData("E-1.1", 4, 3)]
-    [InlineData("A-4.1", 6, 2)]
-    [InlineData("F-1.3", 9, 0)]
-    public void StepAndSlack(string id, int step, int slack)
-    {
-        Assert.Equal(step, P.Task(id).Step);
-        Assert.Equal(slack, P.Task(id).Slack);
-    }
+    [InlineData("T-01.1", 1)]
+    [InlineData("T-03.1", 2)]
+    [InlineData("A-1.1", 4)]
+    [InlineData("E-1.1", 4)]
+    [InlineData("A-4.1", 6)]
+    [InlineData("C-3.3", 8)]
+    [InlineData("F-1.3", 9)]
+    public void TaskStep(string id, int step) => Assert.Equal(step, P.Task(id).Step);
 
     [Fact]
     public void SharedTasksFanOut()
     {
-        Assert.Equal(8, P.Edges.Count(e => e.From == "T-02.2" && !e.Soft));
-        Assert.Equal(11, P.Edges.Count(e => e.From == "T-04.1" && !e.Soft));
+        Assert.Equal(8, P.Edges.Count(e => e.From == "T-02.2" && !e.Soft && !e.ViaStory));
+        Assert.Equal(11, P.Edges.Count(e => e.From == "T-04.1" && !e.Soft && !e.ViaStory));
+    }
+
+    [Fact]
+    public void StoryLevelDependencyIsOneArrowMarkedViaStory()
+    {
+        var e = P.Edges.Single(e => e.To == "A-1.1");
+        Assert.Equal(("T-02.2", false, true), (e.From, e.Soft, e.ViaStory));
     }
 
     [Fact]
