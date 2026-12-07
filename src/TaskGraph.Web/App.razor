@@ -47,7 +47,7 @@
         }
         @if (!SideOpen)
         {
-            <span class="mut small hint">Натисніть задачу, щоб побачити її опис і ланцюг залежностей.</span>
+            <span class="mut small hint">Наведіть на задачу, щоб побачити її ланцюг; натисніть, щоб відкрити опис.</span>
         }
     </div>
 }
@@ -78,8 +78,8 @@
 
         @if (Plan is not null)
         {
-            <Diagram Plan="Plan" Focus="@Focus" Highlight="Highlight" Mode="mode" ShowSoft="showSoft"
-                     FitWidth="stageWidth" OnSelect="Select" />
+            <Diagram Plan="Plan" Focus="@(hover ?? Focus)" Highlight="@(hover is null ? Highlight : null)" Mode="mode" ShowSoft="showSoft"
+                     FitWidth="stageWidth" OnSelect="Select" OnHover="h => hover = h" />
         }
         else
         {
@@ -115,12 +115,13 @@
     private bool editing;
     private ArrowMode mode = ArrowMode.CrossStory;
     private bool showSoft = true;
-    private string? pinned;
+    private string? pinned, hover;
     private string requirement = "";
     private ElementReference stage;
     private DotNetObjectReference<App>? self;
     private double stageWidth;
 
+    // Hover only previews a chain on the diagram; the side panel follows clicks.
     private string? Focus => string.IsNullOrEmpty(requirement) ? pinned : null;
 
     // The side panel opens when a task is clicked or a requirement is chosen.
@@ -168,6 +169,7 @@
         Result = TaskGraphYaml.Load(content, name);
         requirement = "";
         pinned = null;
+        hover = null;
     }
 
     /// <summary>Click on a task opens its panel; a second click on the same task closes it.</summary>
