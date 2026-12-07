@@ -21,7 +21,10 @@ code{font-size:13px;background:var(--panel);padding:1px 5px;border-radius:4px;ov
 .main.open{grid-template-columns:minmax(0,1fr) clamp(300px,27vw,400px)}
 .stage{overflow:auto;min-height:0}
 .side{position:relative;overflow:auto;scrollbar-width:none;min-height:0;border-left:1px solid var(--rule);background:var(--panel)}
-.close{position:sticky;top:0;float:right;font:inherit;font-size:24px;line-height:1;width:40px;height:40px;margin:6px 6px 0 0;border:0;border-radius:8px;background:transparent;color:var(--mut);cursor:pointer}
+.side-nav{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:6px;padding:6px 6px 0 12px;background:var(--panel)}
+.nav{font:inherit;font-size:13px;min-height:30px;padding:0 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav:hover{border-color:var(--up)}
+.close{margin-left:auto;font:inherit;font-size:24px;line-height:1;width:40px;height:40px;border:0;border-radius:8px;background:transparent;color:var(--mut);cursor:pointer}
 .close:hover{color:var(--ink);background:var(--rule)}
 .empty{padding:24px 16px}
 .hint{margin-left:auto}
@@ -45,7 +48,7 @@ code{font-size:13px;background:var(--panel);padding:1px 5px;border-radius:4px;ov
 .chk{display:inline-flex;gap:8px;align-items:center;font-size:14px;min-height:34px}
 .chk input[type=checkbox]{width:18px;height:18px;accent-color:var(--up)}
 select{font:inherit;font-size:14px;min-height:34px;max-width:260px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
-button:focus-visible,.close:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--up);outline-offset:2px}
 /* no frame around a clicked task; keyboard focus underlines its id */
 .nd:focus,.nd:focus-visible{outline:none}
 .nd:focus-visible .t-box{text-decoration:underline}
@@ -89,7 +92,7 @@ button:focus-visible,.close:focus-visible,select:focus-visible,input:focus-visib
 .nd.down .box{fill:var(--down)}.nd.down .t-box{fill:#fff}
 .nd.sel .box{fill:var(--sel)}.nd.sel .t-box{fill:var(--seltx)}
 
-.det{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:14px 18px}
+.det{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:6px 18px 14px}
 .det h3{font-size:17px;font-weight:600;line-height:1.2;margin:0 0 6px}
 .det h4{font-size:13px;font-weight:400;color:var(--mut);margin:0 0 8px}
 .det .meta{font-size:14px;color:var(--mut);margin-bottom:8px}

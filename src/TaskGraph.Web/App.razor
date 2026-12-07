@@ -1,4 +1,7 @@
 @namespace TaskGraph.Web
+@implements IDisposable
+@inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>@(Doc?.Project?.Name is { } n ? $"{n} · TaskGraph" : "TaskGraph")</PageTitle>
 
@@ -35,7 +38,7 @@
         <label class="chk"><input type="checkbox" @bind="showSoft" /> Пунктирні</label>
         @if (Doc?.Requirements is { Count: > 0 } reqs)
         {
-            <select @bind="requirement" aria-label="Підсвітити задачі вимоги">
+            <select value="@requirement" @onchange="e => Go(new View(null, e.Value as string is { Length: > 0 } r ? r : null))" aria-label="Підсвітити задачі вимоги">
                 <option value="">Підсвітити вимогу…</option>
                 @foreach (var r in reqs)
                 {
@@ -88,9 +91,19 @@
     @if (Plan is not null && SideOpen)
     {
         <aside class="side" aria-label="Опис задачі">
-            <button class="close" @onclick="Close" title="Закрити (Esc)" aria-label="Закрити панель">×</button>
+            <div class="side-nav">
+                @if (trail.Previous is { } back)
+                {
+                    <button class="nav" @onclick="Back" title="Назад (Alt+←)">← @back.Describe()</button>
+                }
+                @if (trail.Next is { } fwd)
+                {
+                    <button class="nav" @onclick="Forward" title="Вперед (Alt+→)">@fwd.Describe() →</button>
+                }
+                <button class="close" @onclick="Close" title="Закрити (Esc)" aria-label="Закрити панель">×</button>
+            </div>
             <DetailPanel Plan="Plan" Document="Doc" Focus="@Focus" Requirement="@(string.IsNullOrEmpty(requirement) ? null : requirement)"
-                         Highlight="Highlight" OnSelect="Select" OnRequirement="r => requirement = r" />
+                         Highlight="Highlight" OnSelect="Select" OnRequirement="r => Go(new View(null, r))" />
             <div class="legend">
                 <span><i class="sw up"></i>на що чекає</span>
                 <span><i class="sw down"></i>хто чекає</span>
@@ -114,6 +127,8 @@
     private bool showSoft = true;
     private string? pinned, hover;
     private string requirement = "";
+    private readonly Trail trail = new();
+    private bool navigating;
 
     // Hover only previews a chain on the diagram; the side panel follows clicks.
     private string? Focus => string.IsNullOrEmpty(requirement) ? pinned : null;
@@ -130,14 +145,26 @@
     private int WidestCount => Plan?.Width(WidestStep) ?? 0;
     private int StoryCount => Plan?.Stories.Count(s => !s.IsTechnical) ?? 0;
 
-    protected override void OnInitialized() => LoadSample();
+    protected override void OnInitialized()
+    {
+        Show(Sample(), SampleName, keepUrl: true);
+        // A link can open a task or a requirement directly: ?task=B-3.1 or ?req=REQ-010.
+        var view = ViewFromUri(Nav.Uri);
+        ShowView(view);
+        trail.Reset(view);
+        Nav.LocationChanged += OnLocationChanged;
+    }
 
-    private void LoadSample()
+    private const string SampleName = "roombooking.taskgraph.yaml";
+
+    private static string Sample()
     {
         using var s = typeof(App).Assembly.GetManifestResourceStream("sample.taskgraph.yaml")!;
         using var r = new StreamReader(s);
-        Show(r.ReadToEnd(), "roombooking.taskgraph.yaml");
+        return r.ReadToEnd();
     }
+
+    private void LoadSample() => Show(Sample(), SampleName);
 
     private async Task OpenFile(InputFileChangeEventArgs e)
     {
@@ -156,7 +183,7 @@
 
     private void Apply() => Show(text, FileName);
 
-    private void Show(string content, string? name)
+    private void Show(string content, string? name, bool keepUrl = false)
     {
         text = content;
         FileName = name;
@@ -164,20 +191,62 @@
         requirement = "";
         pinned = null;
         hover = null;
+        trail.Reset(View.None);
+        // A new file starts a new path; the old task ids mean nothing in it.
+        if (!keepUrl && Nav.Uri != Nav.BaseUri) Nav.NavigateTo(Nav.BaseUri, replace: true);
     }
 
     /// <summary>Click on a task opens its panel; a second click on the same task closes it.</summary>
-    private void Select(string id)
+    private void Select(string id) =>
+        Go(pinned == id && string.IsNullOrEmpty(requirement) ? View.None : new View(id, null));
+
+    private void Close() => Go(View.None);
+
+    /// <summary>Every move between tasks and requirements is a browser history entry, so Back returns along the path.</summary>
+    private void Go(View view)
     {
-        pinned = pinned == id && string.IsNullOrEmpty(requirement) ? null : id;
-        requirement = "";
+        if (view == Current) return;
+        navigating = true;
+        Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["task"] = view.Task,
+            ["req"] = view.Requirement,
+        }));
     }
 
-    private void Close()
+    private async Task Back() => await JS.InvokeVoidAsync("history.back");
+
+    private async Task Forward() => await JS.InvokeVoidAsync("history.forward");
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
-        pinned = null;
-        requirement = "";
+        var view = ViewFromUri(e.Location);
+        if (navigating) trail.Push(view);
+        else trail.Moved(view);
+        navigating = false;
+        ShowView(view);
+        StateHasChanged();
     }
+
+    private View Current => new(string.IsNullOrEmpty(requirement) ? pinned : null, string.IsNullOrEmpty(requirement) ? null : requirement);
+
+    private void ShowView(View view)
+    {
+        pinned = view.Task is { } id && Plan?.Tasks.Any(t => t.Id == id) == true ? id : null;
+        requirement = view.Requirement is { } r && Doc?.Requirements?.Any(q => q.Id == r) == true ? r : "";
+        hover = null;
+    }
+
+    private View ViewFromUri(string uri)
+    {
+        var query = new Uri(uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Split('=', 2))
+            .ToDictionary(p => Uri.UnescapeDataString(p[0]), p => p.Length > 1 ? Uri.UnescapeDataString(p[1]) : "");
+        return new View(query.GetValueOrDefault("task") is { Length: > 0 } t ? t : null,
+                        query.GetValueOrDefault("req") is { Length: > 0 } r ? r : null);
+    }
+
+    public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
 
     private void Key(KeyboardEventArgs e)
     {
