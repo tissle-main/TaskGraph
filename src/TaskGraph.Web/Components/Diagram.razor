@@ -2,21 +2,29 @@
 @* Stories as rows, execution steps as columns. Tasks in the same column can run in parallel.
    Lines show what waits for what; chevrons on them point the way. Hover or click a task to see its chain. *@
 
-<div class="scroll">
-    <svg width="@Svg.N(W)" height="@Svg.N(H)" viewBox="0 0 @Svg.N(W) @Svg.N(H)" role="img"
-         aria-label="Історії, кроки виконання і залежності" @onmouseleave="() => OnHover.InvokeAsync(null)">
-        @* step header *@
-        <text x="12" y="22" class="t-mut">Крок</text>
-        <text x="12" y="40" class="t-mut">паралельно</text>
+<div class="scroll" @onmouseleave="() => OnHover.InvokeAsync(null)">
+    @* step header: a separate strip that stays on top while the rows scroll *@
+    <svg class="steps" width="@Svg.N(W)" height="@Svg.N(HeadH)" viewBox="0 0 @Svg.N(W) @Svg.N(HeadH)" aria-hidden="true">
+        <text x="12" y="17" class="t-mut">Крок</text>
+        <text x="12" y="33" class="t-mut">паралельно</text>
         @for (var s = 1; s <= Plan.Steps; s++)
         {
             var x = X(s);
             var width = Plan.Width(s);
             <g>
-                <line x1="@Svg.N(x)" y1="4" x2="@Svg.N(x)" y2="@Svg.N(H - 8)" class="grid" />
-                <text x="@Svg.N(x + ColWidth / 2)" y="22" text-anchor="middle" class="t-step">@s</text>
-                <text x="@Svg.N(x + ColWidth / 2)" y="40" text-anchor="middle" class="@(width == MaxWidth ? "t-mut t-wide" : "t-mut")">@width</text>
+                <line x1="@Svg.N(x)" y1="4" x2="@Svg.N(x)" y2="@Svg.N(HeadH)" class="grid" />
+                <text x="@Svg.N(x + ColWidth / 2)" y="17" text-anchor="middle" class="t-step">@s</text>
+                <text x="@Svg.N(x + ColWidth / 2)" y="33" text-anchor="middle" class="@(width == MaxWidth ? "t-mut t-wide" : "t-mut")">@width</text>
             </g>
+        }
+    </svg>
+    @* the rows start a little below the strip, so arcs between tasks of the first row stay visible *@
+    <svg width="@Svg.N(W)" height="@Svg.N(H - HeadH)" viewBox="0 @Svg.N(HeadH) @Svg.N(W) @Svg.N(H - HeadH)" role="img"
+         aria-label="Історії, кроки виконання і залежності">
+        @for (var s = 1; s <= Plan.Steps; s++)
+        {
+            var x = X(s);
+            <line x1="@Svg.N(x)" y1="@Svg.N(HeadH)" x2="@Svg.N(x)" y2="@Svg.N(H - 8)" class="grid" />
         }
 
         @* story rows *@
@@ -29,8 +37,7 @@
                 {
                     <rect x="0" y="@Svg.N(y)" width="@Svg.N(W)" height="@Svg.N(h)" class="row-tech" />
                 }
-                <text x="12" y="@Svg.N(y + 20)" class="t-story">@story.Id@(story.IsTechnical ? " · технічна" : "")</text>
-                <text x="12" y="@Svg.N(y + 38)" class="t-mut">@Short(story.Title, 30)<title>@story.Title</title></text>
+                <text x="12" y="@Svg.N(y + RowPad + BoxH / 2 + 4.5)" class="t-mut"><tspan class="t-story">@story.Id</tspan><tspan dx="7">@Short(story.Title, 22)</tspan><title>@story.Id · @story.Title</title></text>
             </g>
         }
 
@@ -73,11 +80,11 @@
     [Parameter] public IReadOnlySet<string>? Highlight { get; set; }
     [Parameter] public ArrowMode Mode { get; set; } = ArrowMode.CrossStory;
     [Parameter] public bool ShowSoft { get; set; } = true;
-    [Parameter] public double ColWidth { get; set; } = 92;
+    [Parameter] public double ColWidth { get; set; } = 80;
     [Parameter] public EventCallback<string> OnSelect { get; set; }
     [Parameter] public EventCallback<string?> OnHover { get; set; }
 
-    private const double LabelWidth = 236, Top = 52, BoxH = 26, Gap = 6, RowPad = 10, MinRow = 50;
+    private const double LabelWidth = 214, HeadH = 42, Top = 56, BoxH = 22, Gap = 4, RowPad = 5, MinRow = 32;
     private const double ChevronSpacing = 110, ChevronClear = 22;
 
     private Dictionary<string, (double Y, double H)> Rows = [];
