@@ -49,7 +49,7 @@
             var d = EdgePath(e, out var cls, out var marker);
             if (d is not null)
             {
-                <path d="@d" class="@cls" marker-end="url(#ah-@marker)" />
+                <path d="@d" class="@cls" marker-end="url(#ah-@marker)"><title>@e.From → @e.To: @string.Join(", ", e.Capabilities)</title></path>
             }
         }
 

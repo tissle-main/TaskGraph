@@ -8,10 +8,11 @@ public sealed record PlannedStory(
     IReadOnlyList<string> TaskIds, Story Source);
 
 /// <summary>
-/// An arrow for the diagram: From must be done before To (Soft: To may start with a test double).
-/// ViaStory: the dependency names a whole story or sits on a story, so one arrow stands for many.
+/// An arrow for the diagram: From provides what To requires.
+/// Soft: To may start with a test double. ViaStory: the need is declared on To's story,
+/// so the arrow stands for every task of that story. Capabilities: what flows along the arrow.
 /// </summary>
-public sealed record DependencyEdge(string From, string To, bool Soft, bool ViaStory = false);
+public sealed record DependencyEdge(string From, string To, bool Soft, bool ViaStory, IReadOnlyList<string> Capabilities);
 
 public sealed class Plan
 {
@@ -19,10 +20,13 @@ public sealed class Plan
     public required IReadOnlyList<PlannedTask> Tasks { get; init; }
     public required IReadOnlyList<DependencyEdge> Edges { get; init; }
 
-    /// <summary>Hard predecessors of every task, story references expanded. The source of truth for chains.</summary>
+    /// <summary>Capability name -> the task that provides it.</summary>
+    public required IReadOnlyDictionary<string, string> Providers { get; init; }
+
+    /// <summary>Hard predecessors of every task. The source of truth for chains.</summary>
     public required IReadOnlyDictionary<string, IReadOnlySet<string>> Predecessors { get; init; }
 
-    /// <summary>Number of steps: the length of the longest chain of hard dependencies.</summary>
+    /// <summary>Number of steps: the length of the longest chain of hard needs.</summary>
     public required int Steps { get; init; }
 
     public PlannedTask Task(string id) => Tasks.First(t => t.Id == id);
@@ -31,12 +35,23 @@ public sealed class Plan
     /// <summary>How many tasks sit at a step, i.e. how much can run in parallel there.</summary>
     public int Width(int step) => Tasks.Count(t => t.Step == step);
 
-    /// <summary>All tasks that must be done before <paramref name="taskId"/> (hard dependencies, transitively).</summary>
+    /// <summary>Tasks that need a capability, hard or soft, directly or through their story.</summary>
+    public IReadOnlyList<string> Consumers(string capability) =>
+        Tasks.Where(t => Needs(t).Contains(capability)).Select(t => t.Id).ToList();
+
+    /// <summary>All tasks that must be done before <paramref name="taskId"/> (hard needs, transitively).</summary>
     public IReadOnlySet<string> Upstream(string taskId) => Walk(taskId, n => Predecessors[n]);
 
-    /// <summary>All tasks that wait for <paramref name="taskId"/> (hard dependencies, transitively).</summary>
+    /// <summary>All tasks that wait for <paramref name="taskId"/> (hard needs, transitively).</summary>
     public IReadOnlySet<string> Downstream(string taskId) =>
         Walk(taskId, n => Predecessors.Where(p => p.Value.Contains(n)).Select(p => p.Key));
+
+    private IEnumerable<string> Needs(PlannedTask t)
+    {
+        var s = Story(t.StoryId).Source;
+        return (t.Source.Requires ?? []).Concat(t.Source.SoftRequires ?? [])
+            .Concat(s.Requires ?? []).Concat(s.SoftRequires ?? []);
+    }
 
     private static HashSet<string> Walk(string start, Func<string, IEnumerable<string>> next)
     {
@@ -51,7 +66,7 @@ public sealed class Plan
 
 /// <summary>
 /// Places every task at an execution step (spec: "Кроки виконання"). No durations are involved:
-/// a task's step is one more than the latest step among the tasks it must wait for.
+/// a task waits for the providers of what it requires, and its step is one more than theirs.
 /// Expects a document that passed <see cref="Validator"/>.
 /// </summary>
 public static class Sequencer
@@ -59,18 +74,15 @@ public static class Sequencer
     public static Plan? Compute(TaskGraphDocument doc, Diagnostics d)
     {
         var stories = doc.Stories ?? [];
-        var storyById = stories.ToDictionary(s => s.Id!);
         var tasks = stories.SelectMany(s => s.Tasks!.Select(t => (Task: t, Story: s))).ToList();
-        var taskById = tasks.ToDictionary(x => x.Task.Id!, x => x.Task);
-
-        // A reference to a story means all of its tasks.
-        IEnumerable<string> Expand(string id) =>
-            taskById.ContainsKey(id) ? [id] : storyById[id].Tasks!.Select(t => t.Id!);
+        var providers = tasks
+            .SelectMany(x => (x.Task.Provides ?? []).Select(c => (c, Id: x.Task.Id!)))
+            .ToDictionary(p => p.c, p => p.Id);
 
         var preds = tasks.ToDictionary(x => x.Task.Id!, _ => new HashSet<string>());
         foreach (var (task, story) in tasks)
-            foreach (var r in (task.After ?? []).Concat(story.After ?? []))
-                preds[task.Id!].UnionWith(Expand(r));
+            foreach (var c in (task.Requires ?? []).Concat(story.Requires ?? []))
+                if (providers[c] != task.Id) preds[task.Id!].Add(providers[c]);
 
         // Topological order with a readable cycle report.
         var order = new List<string>();
@@ -109,42 +121,42 @@ public static class Sequencer
         {
             Stories = plannedStories,
             Tasks = planned,
-            Edges = BuildEdges(stories, storyById, taskById, byId),
+            Edges = BuildEdges(stories, providers, byId),
+            Providers = providers,
             Predecessors = preds.ToDictionary(p => p.Key, p => (IReadOnlySet<string>)p.Value),
             Steps = step.Values.DefaultIfEmpty(0).Max(),
         };
     }
 
     /// <summary>
-    /// Arrows for the diagram. A reference to a story is drawn from its last task;
-    /// a story's own after goes to its first task.
+    /// Arrows for the diagram, one per (provider, consumer) pair with the capabilities that flow along it.
+    /// A story-level need is drawn once, to the story's first task, and marked ViaStory.
     /// </summary>
     private static List<DependencyEdge> BuildEdges(
-        List<Story> stories, Dictionary<string, Story> storyById,
-        Dictionary<string, WorkTask> taskById, Dictionary<string, PlannedTask> byId)
+        List<Story> stories, Dictionary<string, string> providers, Dictionary<string, PlannedTask> byId)
     {
-        var edges = new List<DependencyEdge>();
-        var seen = new HashSet<(string, string)>();
-        string Source(string r) =>
-            taskById.ContainsKey(r) ? r : storyById[r].Tasks!.Select(t => t.Id!).MaxBy(i => byId[i].Step)!;
-        void Add(string from, string to, bool soft, bool viaStory)
+        var map = new Dictionary<(string From, string To), (bool Soft, bool ViaStory, List<string> Caps)>();
+        void Add(string capability, string to, bool soft, bool viaStory)
         {
-            if (from == to || !seen.Add((from, to))) return;
-            edges.Add(new DependencyEdge(from, to, soft, viaStory));
+            var from = providers[capability];
+            if (from == to) return;
+            if (map.TryGetValue((from, to), out var e))
+                map[(from, to)] = (e.Soft && soft, e.ViaStory && viaStory, [.. e.Caps, capability]);
+            else
+                map[(from, to)] = (soft, viaStory, [capability]);
         }
 
         foreach (var s in stories)
         {
             foreach (var t in s.Tasks!)
             {
-                foreach (var r in t.After ?? []) Add(Source(r), t.Id!, false, storyById.ContainsKey(r));
-                foreach (var r in t.SoftAfter ?? []) Add(Source(r), t.Id!, true, storyById.ContainsKey(r));
+                foreach (var c in t.Requires ?? []) Add(c, t.Id!, false, false);
+                foreach (var c in t.SoftRequires ?? []) Add(c, t.Id!, true, false);
             }
             var first = s.Tasks!.Select(t => t.Id!).MinBy(i => byId[i].Step)!;
-            foreach (var r in s.After ?? []) Add(Source(r), first, false, true);
-            foreach (var r in s.SoftAfter ?? []) Add(Source(r), first, true, true);
+            foreach (var c in s.Requires ?? []) Add(c, first, false, true);
+            foreach (var c in s.SoftRequires ?? []) Add(c, first, true, true);
         }
-        var hard = edges.Where(e => !e.Soft).Select(e => (e.From, e.To)).ToHashSet();
-        return edges.Where(e => !e.Soft || !hard.Contains((e.From, e.To))).ToList();
+        return map.Select(kv => new DependencyEdge(kv.Key.From, kv.Key.To, kv.Value.Soft, kv.Value.ViaStory, kv.Value.Caps)).ToList();
     }
 }

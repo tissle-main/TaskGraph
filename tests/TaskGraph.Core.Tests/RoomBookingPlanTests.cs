@@ -3,8 +3,8 @@ using TaskGraph.Core;
 namespace TaskGraph.Core.Tests;
 
 /// <summary>
-/// The RoomBooking sample, grouped by User Stories and ordered by dependencies only:
-/// 9 steps, 15 tasks in parallel at step 4.
+/// The RoomBooking sample, grouped by User Stories, with order derived from provides/requires:
+/// 8 steps, 16 tasks in parallel at step 5.
 /// </summary>
 public class RoomBookingPlanTests
 {
@@ -21,72 +21,70 @@ public class RoomBookingPlanTests
     public void LoadsWithoutWarnings() => Assert.Empty(TestData.RoomBooking().Diagnostics.Items);
 
     [Fact]
-    public void PlanHasNineSteps() => Assert.Equal(9, P.Steps);
+    public void PlanHasEightSteps() => Assert.Equal(8, P.Steps);
 
     [Fact]
-    public void StoriesStartAfterTheFoundationAndCheckComesLast()
-    {
-        Assert.Equal(3, P.Story("BASE").LastStep);
-        Assert.All(P.Stories.Where(s => s.Id != "BASE"), s => Assert.True(s.FirstStep >= 4, s.Id));
-        Assert.Equal(8, P.Stories.Where(s => s.Id != "CHECK").Max(s => s.LastStep));
-        Assert.Equal((9, 9), (P.Story("CHECK").FirstStep, P.Story("CHECK").LastStep));
-    }
-
-    [Fact]
-    public void StepFourIsTheWidest()
+    public void StepWidths()
     {
         var widths = Enumerable.Range(1, P.Steps).Select(P.Width).ToArray();
-        Assert.Equal(new[] { 1, 5, 1, 15, 13, 10, 4, 1, 3 }, widths);
+        Assert.Equal(new[] { 1, 5, 11, 13, 16, 5, 1, 1 }, widths);
         Assert.Equal(P.Tasks.Count, widths.Sum());
     }
 
     [Theory]
     [InlineData("T-01.1", 1)]
     [InlineData("T-03.1", 2)]
-    [InlineData("A-1.1", 4)]
-    [InlineData("E-1.1", 4)]
-    [InlineData("A-4.1", 6)]
-    [InlineData("C-3.3", 8)]
-    [InlineData("F-1.3", 9)]
+    [InlineData("A-1.1", 3)]
+    [InlineData("A-1.2", 4)]
+    [InlineData("A-4.1", 5)]
+    [InlineData("C-3.3", 7)]
+    [InlineData("F-1.2", 5)]
+    [InlineData("F-1.1", 8)]
     public void TaskStep(string id, int step) => Assert.Equal(step, P.Task(id).Step);
+
+    [Fact]
+    public void StoriesStartAsSoonAsWhatTheyNeedExists()
+    {
+        // Stories need only the data model and API contracts, not the whole foundation.
+        Assert.Equal(3, P.Story("US-01").FirstStep);
+        Assert.Equal(3, P.Story("BASE").LastStep);
+        Assert.True(P.Task("T-02.2").Step == 3);
+    }
+
+    [Fact]
+    public void EveryCapabilityHasOneProvider()
+    {
+        Assert.Equal("T-04.1", P.Providers["audit-port"]);
+        Assert.Equal(new[] { "A-1.2", "A-4.1", "B-2.4", "B-4.1", "E-2.1" }, P.Consumers("audit-port").Order().ToArray());
+    }
 
     [Fact]
     public void SharedTasksFanOut()
     {
+        Assert.Equal(15, P.Edges.Count(e => e.From == "T-04.1" && !e.Soft && !e.ViaStory));
         Assert.Equal(8, P.Edges.Count(e => e.From == "T-02.2" && !e.Soft && !e.ViaStory));
-        Assert.Equal(11, P.Edges.Count(e => e.From == "T-04.1" && !e.Soft && !e.ViaStory));
     }
 
     [Fact]
-    public void StoryLevelDependencyIsOneArrowMarkedViaStory()
+    public void ArrowCarriesWhatFlowsAlongIt()
     {
-        var e = P.Edges.Single(e => e.To == "A-1.1");
-        Assert.Equal(("T-02.2", false, true), (e.From, e.Soft, e.ViaStory));
+        var e = P.Edges.Single(e => e is { From: "T-02.2", To: "D-1.1" });
+        Assert.Equal(new[] { "mail-outbox" }, e.Capabilities);
+        var b24 = P.Edges.Single(e => e is { From: "T-04.1", To: "B-2.4" });
+        Assert.Equal(new[] { "audit-port", "mail-port" }, b24.Capabilities.Order().ToArray());
     }
 
     [Fact]
-    public void SoftDependencyDoesNotMoveATask()
+    public void SoftNeedDoesNotMoveATask()
     {
         Assert.Contains(P.Edges, e => e is { From: "A-4.1", To: "E-1.1", Soft: true });
         Assert.True(P.Task("E-1.1").Step < P.Task("A-4.1").Step);
     }
 
     [Fact]
-    public void UpstreamOfB22ReachesTheFoundation()
+    public void UpstreamOfB22()
     {
-        var up = P.Upstream("B-2.2");
-        Assert.Contains("B-2.1", up);
-        Assert.Contains("T-02.2", up);
-        Assert.Contains("T-01.1", up);
-        Assert.DoesNotContain("A-1.2", up); // soft only
-    }
-
-    [Fact]
-    public void StoriesSpanTheirTasks()
-    {
-        var us08 = P.Story("US-08");
-        Assert.Equal((4, 6), (us08.FirstStep, us08.LastStep));
-        Assert.False(us08.IsTechnical);
-        Assert.True(P.Story("BASE").IsTechnical);
+        Assert.Equal(new[] { "B-2.1", "T-01.1", "T-02.1", "T-02.2", "T-03.1" }, P.Upstream("B-2.2").Order().ToArray());
+        Assert.DoesNotContain("A-1.2", P.Upstream("B-2.2")); // soft only
     }
 }

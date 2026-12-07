@@ -92,3 +92,6 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .sw.tech{background:var(--panel);border:1px solid var(--rule)}
 .det .story{font-size:15px;margin:0 0 10px;color:var(--mut)}
 .det .story b{color:var(--ink);font-weight:600}
+.chip .caps{display:block;font-size:12px;line-height:1.2;opacity:.85;padding-bottom:4px}
+.chip{padding-top:4px}
+code.cap{font-size:13px;margin-right:2px}
