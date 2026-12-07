@@ -1,0 +1,94 @@
+@namespace TaskGraph.Web.Components
+@* What the selected unit is, what it waits for and who waits for it; or the impact of a requirement. *@
+
+<div class="det" aria-live="polite">
+    @if (Requirement is not null && Highlight is not null)
+    {
+        var tasks = Schedule.Tasks.Where(t => t.UnitIds.Any(Highlight.Contains)).ToList();
+        var lanes = tasks.Select(t => t.LaneId).Distinct().ToList();
+        var critical = tasks.Where(t => t.IsCritical).Select(t => t.Id).ToList();
+        var req = Document?.Requirements?.FirstOrDefault(r => r.Id == Requirement);
+        <div>
+            <h4>Якщо змінити вимогу</h4>
+            <h3>@Requirement · @req?.Title</h3>
+            <p class="meta">Перегляду потребуватимуть <b>@Highlight.Count</b> одиниць роботи в <b>@tasks.Count</b> задачах, потоки: <b>@string.Join(", ", lanes)</b>.</p>
+            <p class="meta">
+                @if (critical.Count > 0)
+                {
+                    <span><b class="c">@string.Join(", ", critical)</b> на критичному шляху: додаткова робота тут зсуває кінець плану.</span>
+                }
+                else
+                {
+                    <span>Критичного шляху зміна не торкається: її поглине запас потоків.</span>
+                }
+            </p>
+        </div>
+        <div>
+            <h4>Задачі</h4>
+            <div class="chips">
+                @foreach (var t in tasks)
+                {
+                    <button class="chip u" @onclick="() => OnSelect.InvokeAsync(t.UnitIds[0])">@t.Id</button>
+                }
+            </div>
+        </div>
+    }
+    else if (Focus is not null)
+    {
+        var u = Schedule.Unit(Focus);
+        var t = Schedule.Task(u.TaskId);
+        var lane = Schedule.Lanes.First(l => l.Id == u.LaneId);
+        var into = Schedule.Edges.Where(e => e.To == u.Id).ToList();
+        var outOf = Schedule.Edges.Where(e => e.From == u.Id).ToList();
+        var up = Schedule.Upstream(u.Id).Count;
+        var down = Schedule.Downstream(u.Id).Count;
+        <div>
+            <h4>
+                @(u.Id == t.Id ? lane.Name : $"{t.Id} · {t.Title}")
+                @if (u.IsCritical) { <span class="flag">критичний шлях</span> }
+            </h4>
+            <h3>@u.Id. @u.Title</h3>
+            <p class="meta">
+                <b>оцінка @Svg.Human(u.Estimate)</b> (@Schedule.UnitsLabel) · позиція @Svg.Human(u.Start)–@Svg.Human(u.End) · @lane.Name
+                @if (!u.IsCritical) { <span> · запас @Svg.Human(u.Float)</span> }
+            </p>
+            @if (u.Source.DoneWhen is { } done) { <p class="body"><span class="mut">Готово, коли:</span> @done</p> }
+            @if (u.Source.NeedsDecision is { } nd) { <p class="body decision"><b>Потрібне рішення:</b> @nd</p> }
+            @{ var refs = (t.Source.Stories ?? []).Concat(t.Source.Requirements ?? []).ToList(); }
+            @if (refs.Count > 0) { <p class="meta">@string.Join(" · ", refs)</p> }
+        </div>
+        <div>
+            <h4>Чекає на (@up у ланцюгу)</h4>
+            <div class="chips">
+                @if (into.Count == 0) { <span class="none">Нічого, крім порядку в потоці та віх.</span> }
+                @foreach (var e in into)
+                {
+                    <button class="chip @(e.Soft ? "x" : "u")" title="@(e.Soft ? "можна почати з тестовою заміною" : "")" @onclick="() => OnSelect.InvokeAsync(e.From)">@e.From</button>
+                }
+            </div>
+        </div>
+        <div>
+            <h4>На неї чекають (@down у ланцюгу)</h4>
+            <div class="chips">
+                @if (outOf.Count == 0) { <span class="none">Ніхто: кінцева одиниця.</span> }
+                @foreach (var e in outOf)
+                {
+                    <button class="chip @(e.Soft ? "x" : "d")" @onclick="() => OnSelect.InvokeAsync(e.To)">@e.To</button>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <p class="none">Виберіть блок на діаграмі.</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Schedule Schedule { get; set; } = default!;
+    [Parameter] public TaskGraphDocument? Document { get; set; }
+    [Parameter] public string? Focus { get; set; }
+    [Parameter] public string? Requirement { get; set; }
+    [Parameter] public IReadOnlySet<string>? Highlight { get; set; }
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+}

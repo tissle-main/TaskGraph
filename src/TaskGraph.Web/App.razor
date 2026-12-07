@@ -1,0 +1,188 @@
+@namespace TaskGraph.Web
+@using System.Reflection
+
+<PageTitle>@(Doc?.Project?.Name is { } n ? $"{n} · TaskGraph" : "TaskGraph")</PageTitle>
+
+<header class="band head">
+    <div class="wrap head-grid">
+        <div>
+            <h1>@(Doc?.Project?.Name ?? "TaskGraph")</h1>
+            <p class="mut">
+                @if (Schedule is not null)
+                {
+                    <span>Тривалість плану: <b>@Svg.Human(Schedule.End)</b> (@Schedule.UnitsLabel). Критичний шлях: @CriticalSummary.</span>
+                }
+                else
+                {
+                    <span>Відкрийте файл .taskgraph.yaml або .taskgraph.json.</span>
+                }
+            </p>
+        </div>
+        @if (Schedule is { Milestones.Count: > 0 })
+        {
+            <div class="figs">
+                @foreach (var m in Schedule.Milestones)
+                {
+                    <div class="@(m.At >= Schedule.End ? "last" : "")"><b>@Svg.Human(m.At)</b><span>@m.Id · @m.Title</span></div>
+                }
+            </div>
+        }
+    </div>
+</header>
+
+<section class="band tight">
+    <div class="wrap">
+        <div class="ctl">
+            <label class="btn">
+                Відкрити файл
+                <InputFile OnChange="OpenFile" accept=".yaml,.yml,.json" class="hidden-input" />
+            </label>
+            <button class="btn ghost" @onclick="LoadSample">Приклад RoomBooking</button>
+            <button class="btn ghost" @onclick="() => editing = !editing">@(editing ? "Сховати текст" : "Редагувати текст")</button>
+            <span class="mut small">@FileName</span>
+        </div>
+
+        @if (editing)
+        {
+            <div class="editor">
+                <textarea @bind="text" @bind:event="oninput" spellcheck="false" aria-label="Текст файлу"></textarea>
+                <button class="btn" @onclick="Apply">Перерахувати</button>
+            </div>
+        }
+
+        @if (Result is not null && Result.Diagnostics.Items.Count > 0)
+        {
+            <ul class="diag">
+                @foreach (var d in Result.Diagnostics.Items)
+                {
+                    <li class="@(d.Severity == Severity.Error ? "err" : "warn")">
+                        <b>@(d.Severity == Severity.Error ? "Помилка" : "Попередження")</b>
+                        @if (d.Path is not null) { <code>@d.Path</code> }
+                        @d.Message
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (Schedule is not null)
+        {
+            <div class="ctl">
+                <div class="seg" role="group" aria-label="Які стрілки показувати">
+                    <button aria-pressed="@(mode == ArrowMode.CrossLane ? "true" : "false")" @onclick="() => mode = ArrowMode.CrossLane">Між потоками</button>
+                    <button aria-pressed="@(mode == ArrowMode.All ? "true" : "false")" @onclick="() => mode = ArrowMode.All">Усі</button>
+                    <button aria-pressed="@(mode == ArrowMode.None ? "true" : "false")" @onclick="() => mode = ArrowMode.None">Без стрілок</button>
+                </div>
+                <label class="chk"><input type="checkbox" @bind="showSoft" /> Пунктирні (з тестовою заміною)</label>
+                <label class="chk">Масштаб <input type="range" min="32" max="120" step="4" @bind="dayWidth" @bind:event="oninput" /></label>
+                @if (Doc?.Requirements is { Count: > 0 } reqs)
+                {
+                    <select @bind="requirement" @bind:after="OnRequirementChanged" aria-label="Підсвітити задачі вимоги">
+                        <option value="">Підсвітити вимогу…</option>
+                        @foreach (var r in reqs)
+                        {
+                            <option value="@r.Id">@r.Id · @r.Title</option>
+                        }
+                    </select>
+                }
+            </div>
+            <div class="legend">
+                <span><i class="sw bar"></i>одиниця роботи</span>
+                <span><i class="sw crit"></i>критичний шлях</span>
+                <span><i class="sw up"></i>на що чекає вибрана</span>
+                <span><i class="sw down"></i>хто чекає на вибрану</span>
+                <span><i class="ln"></i>не почати без неї</span>
+                <span><i class="ln soft"></i>почати можна з тестовою заміною</span>
+            </div>
+
+            <Diagram Schedule="Schedule" Focus="@Focus" Highlight="Highlight" Mode="mode" ShowSoft="showSoft"
+                     DayWidth="dayWidth" OnSelect="Select" OnHover="h => hover = h" />
+        }
+    </div>
+</section>
+
+@if (Schedule is not null)
+{
+    <section class="band tight">
+        <div class="wrap">
+            <DetailPanel Schedule="Schedule" Document="Doc" Focus="@Focus" Requirement="@(string.IsNullOrEmpty(requirement) ? null : requirement)"
+                         Highlight="Highlight" OnSelect="Select" />
+        </div>
+    </section>
+}
+
+<footer class="band tight mut small">
+    <div class="wrap">Формат taskgraph/1 · розклад обчислюється з послідовності й залежностей, дат у файлі немає.</div>
+</footer>
+
+@code {
+    private LoadResult? Result;
+    private TaskGraphDocument? Doc => Result?.Document;
+    private Schedule? Schedule => Result?.Schedule;
+    private string? FileName;
+    private string text = "";
+    private bool editing;
+    private ArrowMode mode = ArrowMode.CrossLane;
+    private bool showSoft = true;
+    private double dayWidth = 64;
+    private string? pinned, hover;
+    private string requirement = "";
+
+    private string? Focus => hover ?? (string.IsNullOrEmpty(requirement) ? pinned : null);
+
+    private IReadOnlySet<string>? Highlight =>
+        Schedule is null || string.IsNullOrEmpty(requirement) ? null :
+        Schedule.Tasks.Where(t => t.Source.Requirements?.Contains(requirement) == true)
+                      .SelectMany(t => t.UnitIds).ToHashSet();
+
+    private string CriticalSummary =>
+        Schedule is null ? "" : string.Join(" → ",
+            Schedule.Lanes.Where(l => Schedule.LaneFloat(l.Id!) == 0).Select(l => l.Name));
+
+    protected override void OnInitialized() => LoadSample();
+
+    private void LoadSample()
+    {
+        using var s = typeof(App).Assembly.GetManifestResourceStream("sample.taskgraph.yaml")!;
+        using var r = new StreamReader(s);
+        Show(r.ReadToEnd(), "roombooking.taskgraph.yaml");
+    }
+
+    private async Task OpenFile(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            using var r = new StreamReader(e.File.OpenReadStream(maxAllowedSize: 4 * 1024 * 1024));
+            Show(await r.ReadToEndAsync(), e.File.Name);
+        }
+        catch (IOException ex)
+        {
+            var d = new Diagnostics();
+            d.Error("read", $"Не вдалося прочитати файл: {ex.Message}");
+            Result = new LoadResult(null, null, d);
+        }
+    }
+
+    private void Apply() => Show(text, FileName);
+
+    private void Show(string content, string? name)
+    {
+        text = content;
+        FileName = name;
+        Result = TaskGraphYaml.Load(content, name);
+        hover = null;
+        requirement = "";
+        // Start with the unit that most others wait for: the best first view of the graph.
+        pinned = Schedule?.Edges.Where(e => !e.Soft).GroupBy(e => e.From)
+            .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault()
+            ?? Schedule?.Units.FirstOrDefault()?.Id;
+    }
+
+    private void Select(string id)
+    {
+        pinned = id;
+        hover = null;
+        requirement = "";
+    }
+
+    private void OnRequirementChanged() => hover = null;
+}

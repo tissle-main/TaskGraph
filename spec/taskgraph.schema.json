@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/taskgraph/1/taskgraph.schema.json",
+  "title": "taskgraph/1",
+  "description": "Задачі проєкту, їхня послідовність і залежності. Дат немає: порядок і розклад обчислюються.",
+  "type": "object",
+  "required": ["format", "project", "lanes", "tasks"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "taskgraph/1" },
+    "project": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" }
+      }
+    },
+    "units": {
+      "description": "Що означає одиниця оцінки (estimate). Лише підпис для людей; на розрахунок не впливає.",
+      "type": "string",
+      "default": "дні"
+    },
+    "lanes": {
+      "description": "Потоки. Задачі одного потоку виконуються одна за одною в порядку файлу.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "type": "string", "minLength": 1 },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "requirements": {
+      "description": "Необов'язковий перелік вимог, на які посилаються задачі.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "title": { "type": "string", "minLength": 1 },
+          "source": { "type": "string" }
+        }
+      }
+    },
+    "milestones": {
+      "description": "Віхи: точки, яких досягнуто, коли готове все з after.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "after"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "title": { "type": "string", "minLength": 1 },
+          "after": { "$ref": "#/$defs/refs" }
+        }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/task" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "refs": {
+      "description": "Ідентифікатори задач, підзадач або віх.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/id" },
+      "uniqueItems": true
+    },
+    "estimate": {
+      "description": "Відносний розмір у одиницях units. Кратний 0,5. Якщо не вказано, вважається 1.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "multipleOf": 0.5
+    },
+    "common": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "after": { "$ref": "#/$defs/refs" },
+        "soft_after": { "$ref": "#/$defs/refs" },
+        "needs_decision": {
+          "description": "Рішення, якого немає у вимогах і яке треба ухвалити.",
+          "type": "string",
+          "minLength": 1
+        },
+        "status": { "enum": ["todo", "in_progress", "done"] }
+      }
+    },
+    "subtask": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/common" }],
+      "required": ["id", "title"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "estimate": { "$ref": "#/$defs/estimate" },
+        "done_when": { "type": "string", "minLength": 1 }
+      }
+    },
+    "task": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/common" }],
+      "required": ["id", "title", "lane"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "lane": { "$ref": "#/$defs/id" },
+        "requirements": { "$ref": "#/$defs/refs" },
+        "stories": { "type": "array", "items": { "type": "string" } },
+        "estimate": { "$ref": "#/$defs/estimate" },
+        "done_when": { "type": "string", "minLength": 1 },
+        "subtasks": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/subtask" }
+        }
+      },
+      "not": { "required": ["subtasks", "estimate"] }
+    }
+  }
+}

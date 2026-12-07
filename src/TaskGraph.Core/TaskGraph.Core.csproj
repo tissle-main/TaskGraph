@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- No package references on purpose: the scheduling core depends only on the BCL. -->
+  <PropertyGroup>
+    <RootNamespace>TaskGraph.Core</RootNamespace>
+  </PropertyGroup>
+</Project>

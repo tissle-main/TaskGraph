@@ -1,0 +1,199 @@
+@namespace TaskGraph.Web.Components
+@* Gantt and dependency graph on one canvas: a row per lane, a block per unit at its computed position,
+   an arrow per dependency. Hover or click a block to see its chain. *@
+
+<div class="scroll">
+    <svg width="@Svg.N(W)" height="@Svg.N(H)" viewBox="0 0 @Svg.N(W) @Svg.N(H)" role="img"
+         aria-label="Діаграма задач і залежностей" @onmouseleave="() => OnHover.InvokeAsync(null)">
+        <defs>
+            @foreach (var (key, color) in Markers)
+            {
+                <marker id="ah-@key" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M0,0 L8,4 L0,8 z" fill="@color" />
+                </marker>
+            }
+        </defs>
+
+        @* scale *@
+        <text x="12" y="@Svg.N(Top - 14)" class="t-mut">@Schedule.UnitsLabel</text>
+        @for (var i = 0; i <= Ticks; i++)
+        {
+            var x = X(i);
+            <line x1="@Svg.N(x)" y1="@Svg.N(Top - 6)" x2="@Svg.N(x)" y2="@Svg.N(H - 22)" class="grid" />
+            @if (i < Ticks && (DayWidth >= 36 || i % 2 == 0))
+            {
+                <g><text x="@Svg.N(x + 4)" y="@Svg.N(Top - 14)" class="t-mut">@i</text></g>
+            }
+        }
+
+        @* lanes *@
+        @foreach (var lane in Schedule.Lanes)
+        {
+            var (y, h) = LaneBox[lane.Id!];
+            var lf = Schedule.LaneFloat(lane.Id!);
+            <g>
+                <line x1="0" y1="@Svg.N(y)" x2="@Svg.N(W)" y2="@Svg.N(y)" class="grid" />
+                <text x="12" y="@Svg.N(y + h / 2 - 3)" class="t-lane">@Short(lane.Name!, 26)</text>
+                <text x="12" y="@Svg.N(y + h / 2 + 14)" class="t-mut">@(lf == 0 ? "на критичному шляху" : $"запас {Svg.Human(lf)}")</text>
+            </g>
+        }
+
+        @* milestones *@
+        @foreach (var m in Schedule.Milestones)
+        {
+            var x = X(m.At);
+            var right = m.At >= Schedule.End;
+            <g>
+                <line x1="@Svg.N(x)" y1="@Svg.N(Top - 4)" x2="@Svg.N(x)" y2="@Svg.N(H - 22)" class="ms" />
+                <path d="M@(Svg.N(x)),@(Svg.N(H - 26)) l6,6 l-6,6 l-6,-6z" class="ms-mark" />
+                <text x="@Svg.N(right ? x - 9 : x + 9)" y="@Svg.N(H - 6)" text-anchor="@(right ? "end" : "start")" class="t-ms">@m.Id<title>@m.Title</title></text>
+            </g>
+        }
+
+        @* task brackets *@
+        @foreach (var t in Schedule.Tasks)
+        {
+            var (y, h) = LaneBox[t.LaneId];
+            var yy = y + h - 40;
+            <g>
+                <path d="M@(Svg.N(X(t.Start) + 2)),@(Svg.N(yy + 4)) v-4 h@(Svg.N((double)(t.End - t.Start) * DayWidth - 4)) v4"
+                      class="@(t.IsCritical ? "br br-crit" : "br")" />
+                <text x="@Svg.N(X(t.Start) + 4)" y="@Svg.N(yy - 4)" class="@(t.IsCritical ? "t-task t-crit" : "t-task")">@t.Id</text>
+            </g>
+        }
+
+        @* arrows *@
+        @foreach (var e in Schedule.Edges)
+        {
+            var path = EdgePath(e, out var cls, out var marker);
+            if (path is not null)
+            {
+                <path d="@path" class="@cls" marker-end="url(#ah-@marker)" />
+            }
+        }
+
+        @* units *@
+        @foreach (var u in Schedule.Units)
+        {
+            var b = Box(u);
+            var (cls, dim) = UnitClass(u);
+            var label = Label(u);
+            <g class="nd @cls" opacity="@(dim ? "0.28" : "1")" tabindex="0" role="button" aria-label="@($"{u.Id} {u.Title}")"
+               @onclick="() => OnSelect.InvokeAsync(u.Id)" @onmouseover="() => OnHover.InvokeAsync(u.Id)"
+               @onkeydown="e => Key(e, u.Id)">
+                <rect x="@Svg.N(b.X)" y="@Svg.N(b.Y - 8)" width="@Svg.N(b.W)" height="@Svg.N(b.H + 16)" fill="transparent" />
+                <rect x="@Svg.N(b.X)" y="@Svg.N(b.Y)" width="@Svg.N(b.W)" height="@Svg.N(b.H)" rx="4" class="box" />
+                @if (b.W >= 26)
+                {
+                    <g><text x="@Svg.N(b.X + b.W / 2)" y="@Svg.N(b.Y + b.H / 2 + 4.5)" text-anchor="middle" class="t-box">@label</text></g>
+                }
+            </g>
+        }
+    </svg>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Schedule Schedule { get; set; } = default!;
+    [Parameter] public string? Focus { get; set; }
+    [Parameter] public IReadOnlySet<string>? Highlight { get; set; }
+    [Parameter] public ArrowMode Mode { get; set; } = ArrowMode.CrossLane;
+    [Parameter] public bool ShowSoft { get; set; } = true;
+    [Parameter] public double DayWidth { get; set; } = 64;
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+    [Parameter] public EventCallback<string?> OnHover { get; set; }
+
+    private const double LabelWidth = 190, Top = 44, BoxH = 26;
+    private static readonly (string, string)[] Markers = [("e", "var(--mut)"), ("u", "var(--up)"), ("d", "var(--down)")];
+
+    private Dictionary<string, (double Y, double H)> LaneBox = [];
+    private IReadOnlySet<string> _up = new HashSet<string>(), _down = new HashSet<string>();
+    private int Ticks;
+    private double W, H;
+
+    protected override void OnParametersSet()
+    {
+        Ticks = (int)Math.Ceiling(Schedule.End);
+        var y = Top;
+        LaneBox = [];
+        foreach (var lane in Schedule.Lanes)
+        {
+            LaneBox[lane.Id!] = (y, 62);
+            y += 62;
+        }
+        W = X(Ticks) + 28;
+        H = y + 34;
+        _up = Focus is null ? new HashSet<string>() : Schedule.Upstream(Focus);
+        _down = Focus is null ? new HashSet<string>() : Schedule.Downstream(Focus);
+    }
+
+    private double X(decimal units) => LabelWidth + (double)units * DayWidth;
+    private double X(int units) => LabelWidth + units * DayWidth;
+
+    private (double X, double Y, double W, double H) Box(ScheduledUnit u)
+    {
+        var (y, h) = LaneBox[u.LaneId];
+        return (X(u.Start) + 2, y + h - BoxH - 8, (double)u.Estimate * DayWidth - 4, BoxH);
+    }
+
+    private bool Active => Focus is not null || Highlight is not null;
+
+    private (string Cls, bool Dim) UnitClass(ScheduledUnit u)
+    {
+        if (Focus is not null)
+        {
+            if (u.Id == Focus) return ("sel", false);
+            if (_up.Contains(u.Id)) return ("up", false);
+            if (_down.Contains(u.Id)) return ("down", false);
+        }
+        if (Highlight is not null && Highlight.Contains(u.Id)) return ("up", false);
+        var baseCls = u.IsCritical ? "crit" : "";
+        return (baseCls, Active);
+    }
+
+    private string? EdgePath(DependencyEdge e, out string cls, out string marker)
+    {
+        cls = "ed"; marker = "e";
+        var a = Schedule.Unit(e.From);
+        var b = Schedule.Unit(e.To);
+        var upE = !e.Soft && (e.To == Focus || _up.Contains(e.To)) && _up.Contains(e.From);
+        var downE = !e.Soft && (e.From == Focus || _down.Contains(e.From)) && _down.Contains(e.To);
+        var softE = e.Soft && Focus is not null && (e.From == Focus || e.To == Focus);
+        var inChain = Focus is not null && (upE || downE || softE);
+        var cross = a.LaneId != b.LaneId;
+
+        if (!inChain)
+        {
+            if (Mode == ArrowMode.None || (Mode == ArrowMode.CrossLane && !cross) || (e.Soft && !ShowSoft)) return null;
+            cls = Active ? "ed ed-faint" : "ed";
+        }
+        else
+        {
+            var isUp = upE || (softE && e.To == Focus);
+            cls = isUp ? "ed ed-up" : "ed ed-down";
+            marker = isUp ? "u" : "d";
+        }
+        if (e.Soft) cls += " ed-soft";
+
+        var ba = Box(a); var bb = Box(b);
+        if (!cross)
+        {
+            double x1 = ba.X + ba.W - 4, x2 = bb.X + 4, y0 = ba.Y;
+            var lift = Math.Min(18, 6 + Math.Abs(x2 - x1) / 12);
+            return $"M{Svg.N(x1)},{Svg.N(y0)} C{Svg.N(x1 + 6)},{Svg.N(y0 - lift)} {Svg.N(x2 - 6)},{Svg.N(y0 - lift)} {Svg.N(x2)},{Svg.N(y0 - 1)}";
+        }
+        double sx = ba.X + ba.W, sy = ba.Y + ba.H / 2, tx = bb.X, ty = bb.Y + bb.H / 2;
+        var k = Math.Max(30, Math.Abs(tx - sx) / 2);
+        return $"M{Svg.N(sx)},{Svg.N(sy)} C{Svg.N(sx + k)},{Svg.N(sy)} {Svg.N(tx - k)},{Svg.N(ty)} {Svg.N(tx - 1)},{Svg.N(ty)}";
+    }
+
+    private static string Label(ScheduledUnit u)
+    {
+        var dash = u.Id.IndexOf('-');
+        return dash >= 0 && dash < u.Id.Length - 1 ? u.Id[(dash + 1)..] : u.Id;
+    }
+
+    private static string Short(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
+
+    private Task Key(KeyboardEventArgs e, string id) =>
+        e.Key is "Enter" or " " ? OnSelect.InvokeAsync(id) : Task.CompletedTask;
+}

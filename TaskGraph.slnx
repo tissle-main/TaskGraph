@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TaskGraph.Core/TaskGraph.Core.csproj" />
+    <Project Path="src/TaskGraph.Web/TaskGraph.Web.csproj" />
+    <Project Path="src/TaskGraph.Yaml/TaskGraph.Yaml.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TaskGraph.Core.Tests/TaskGraph.Core.Tests.csproj" />
+  </Folder>
+</Solution>
