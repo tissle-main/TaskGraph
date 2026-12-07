@@ -1,8 +1,14 @@
 @namespace TaskGraph.Web.Components
+@implements IDisposable
+@inject IJSRuntime JS
 @* Stories as rows, execution steps as columns. Tasks in the same column can run in parallel.
    Lines show what waits for what; chevrons on them point the way. Hover a task to preview its chain, click it to open its panel. *@
 
 <div class="scroll" @onmouseleave="() => OnHover.InvokeAsync(null)">
+    <div class="resize" @ref="handle" data-width="@Svg.N(LabelWidth)" style="left:@Svg.N(LabelWidth - 4)px"
+         role="separator" aria-orientation="vertical" aria-label="Ширина стовпця історій" tabindex="0"
+         aria-valuenow="@Svg.N(LabelWidth)" aria-valuemin="@Svg.N(MinLabel)" aria-valuemax="@Svg.N(MaxLabel)"
+         title="Перетягніть, щоб змінити ширину" @onkeydown="ResizeKey"></div>
     @* step header: a separate strip that stays on top while the rows scroll *@
     <svg class="steps" width="@Svg.N(W)" height="@Svg.N(HeadH)" viewBox="0 0 @Svg.N(W) @Svg.N(HeadH)" aria-hidden="true">
         <text x="12" y="17" class="t-mut">Крок</text>
@@ -21,6 +27,9 @@
     @* the rows start a little below the strip, so arcs between tasks of the first row stay visible *@
     <svg width="@Svg.N(W)" height="@Svg.N(H - HeadH)" viewBox="0 @Svg.N(HeadH) @Svg.N(W) @Svg.N(H - HeadH)" role="img"
          aria-label="Історії, кроки виконання і залежності">
+        <defs>
+            <clipPath id="story-col"><rect x="0" y="0" width="@Svg.N(LabelWidth - 10)" height="@Svg.N(H)" /></clipPath>
+        </defs>
         @for (var s = 1; s <= Plan.Steps; s++)
         {
             var x = X(s);
@@ -37,7 +46,7 @@
                 {
                     <rect x="0" y="@Svg.N(y)" width="@Svg.N(W)" height="@Svg.N(h)" class="row-tech" />
                 }
-                <text x="12" y="@Svg.N(y + RowPad + BoxH / 2 + 4.5)" class="t-mut"><tspan class="t-story">@story.Id</tspan><tspan dx="7">@Short(story.Title, 22)</tspan><title>@story.Id · @story.Title</title></text>
+                <text x="12" y="@Svg.N(y + RowPad + BoxH / 2 + 4.5)" class="t-mut" clip-path="url(#story-col)"><tspan class="t-story">@story.Id</tspan><tspan dx="7">@story.Title</tspan><title>@story.Id · @story.Title</title></text>
             </g>
         }
 
@@ -68,7 +77,7 @@
                @onkeydown="e => Key(e, t.Id)">
                 <rect x="@Svg.N(b.X)" y="@Svg.N(b.Y - 3)" width="@Svg.N(b.W)" height="@Svg.N(b.H + 6)" fill="transparent" />
                 <rect x="@Svg.N(b.X)" y="@Svg.N(b.Y)" width="@Svg.N(b.W)" height="@Svg.N(b.H)" rx="4" class="box" />
-                <text x="@Svg.N(b.X + b.W / 2)" y="@Svg.N(b.Y + b.H / 2 + 4.5)" text-anchor="middle" class="t-box">@Label(t.Id)</text>
+                <text x="@Svg.N(b.X + b.W / 2)" y="@Svg.N(b.Y + b.H / 2 + 4.5)" text-anchor="middle" class="t-box">@t.Id</text>
             </g>
         }
     </svg>
@@ -80,24 +89,36 @@
     [Parameter] public IReadOnlySet<string>? Highlight { get; set; }
     [Parameter] public ArrowMode Mode { get; set; } = ArrowMode.CrossStory;
     [Parameter] public bool ShowSoft { get; set; } = true;
-    /// <summary>Width of the area the diagram sits in; columns stretch to fill it. 0 = unknown.</summary>
-    [Parameter] public double FitWidth { get; set; }
     [Parameter] public EventCallback<string> OnSelect { get; set; }
     [Parameter] public EventCallback<string?> OnHover { get; set; }
 
-    private const double LabelWidth = 214, MinCol = 60, MaxCol = 190, DefaultCol = 80, RightPad = 16, HeadH = 42, Top = 56, BoxH = 22, Gap = 4, RowPad = 5, MinRow = 32;
+    private const double DefaultLabel = 214, MinLabel = 90, MaxLabel = 640, BoxInset = 6, TextPad = 12, RightPad = 16, HeadH = 42, Top = 56, BoxH = 22, Gap = 4, RowPad = 5, MinRow = 32;
     private const double ChevronSpacing = 110, ChevronClear = 22;
 
     private Dictionary<string, (double Y, double H)> Rows = [];
     private Dictionary<string, (double X, double Y, double W, double H)> Boxes = [];
     private IReadOnlySet<string> _up = new HashSet<string>(), _down = new HashSet<string>();
-    private double W, H, ColWidth = DefaultCol;
+    private const string BoxFont = "13px Literata, Georgia, serif";
+
+    // The story column is as wide as the user dragged it; step columns are just wide enough for the longest task id.
+    private double LabelWidth = DefaultLabel, ColWidth;
+    private double W, H;
+    private Plan? measured;
+    private ElementReference handle;
+    private DotNetObjectReference<Diagram>? self;
     private int MaxWidth;
 
     protected override void OnParametersSet()
     {
-        ColWidth = FitWidth <= 0 ? DefaultCol
-            : Math.Clamp(Math.Floor((FitWidth - LabelWidth - RightPad) / Math.Max(1, Plan.Steps)), MinCol, MaxCol);
+        if (measured != Plan)
+            ColWidth = ColumnFor(Plan.Tasks.Max(t => t.Id.Length) * 8.2); // rough guess until the browser measures
+        Layout();
+    }
+
+    private double ColumnFor(double textWidth) => Math.Ceiling(textWidth) + TextPad + 2 * BoxInset;
+
+    private void Layout()
+    {
         Rows = [];
         Boxes = [];
         var y = Top;
@@ -110,7 +131,7 @@
             Rows[story.Id] = (y, h);
             foreach (var g in byStep)
                 foreach (var (t, i) in g.Select((t, i) => (t, i)))
-                    Boxes[t.Id] = (X(t.Step) + 6, y + RowPad + i * (BoxH + Gap), ColWidth - 12, BoxH);
+                    Boxes[t.Id] = (X(t.Step) + BoxInset, y + RowPad + i * (BoxH + Gap), ColWidth - 2 * BoxInset, BoxH);
             y += h;
         }
         W = X(Plan.Steps + 1) + RightPad;
@@ -217,9 +238,43 @@
         return new Curve(path, chevrons);
     }
 
-    private string Label(string id) => ColWidth >= 76 || id.IndexOf('-') < 0 ? id : id[(id.IndexOf('-') + 1)..];
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            self = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("taskGraph.resizer", handle, self, MinLabel, MaxLabel);
+            var saved = await JS.InvokeAsync<double>("taskGraph.savedLabelWidth");
+            if (saved > 0) LabelWidth = Math.Clamp(saved, MinLabel, MaxLabel);
+        }
+        if (measured != Plan || firstRender)
+        {
+            measured = Plan;
+            var width = await JS.InvokeAsync<double>("taskGraph.textWidth", Plan.Tasks.Select(t => t.Id).ToArray(), BoxFont);
+            if (width > 0) ColWidth = ColumnFor(width);
+            Layout();
+            StateHasChanged();
+        }
+    }
 
-    private static string Short(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
+    [JSInvokable]
+    public void OnLabelWidth(double width)
+    {
+        LabelWidth = Math.Clamp(width, MinLabel, MaxLabel);
+        Layout();
+        StateHasChanged();
+    }
+
+    private async Task ResizeKey(KeyboardEventArgs e)
+    {
+        var step = e.ShiftKey ? 40 : 10;
+        var next = e.Key switch { "ArrowLeft" => LabelWidth - step, "ArrowRight" => LabelWidth + step, _ => double.NaN };
+        if (double.IsNaN(next)) return;
+        OnLabelWidth(next);
+        await JS.InvokeVoidAsync("taskGraph.saveLabelWidth", LabelWidth);
+    }
+
+    public void Dispose() => self?.Dispose();
 
     private Task Key(KeyboardEventArgs e, string id) =>
         e.Key is "Enter" or " " ? OnSelect.InvokeAsync(id) : Task.CompletedTask;

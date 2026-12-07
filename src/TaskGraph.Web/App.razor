@@ -1,6 +1,4 @@
 @namespace TaskGraph.Web
-@implements IAsyncDisposable
-@inject IJSRuntime JS
 
 <PageTitle>@(Doc?.Project?.Name is { } n ? $"{n} · TaskGraph" : "TaskGraph")</PageTitle>
 
@@ -53,7 +51,7 @@
 }
 
 <div class="main @(SideOpen ? "open" : "")">
-    <div class="stage" @ref="stage">
+    <div class="stage">
         @if (editing)
         {
             <div class="editor">
@@ -79,7 +77,7 @@
         @if (Plan is not null)
         {
             <Diagram Plan="Plan" Focus="@(hover ?? Focus)" Highlight="@(hover is null ? Highlight : null)" Mode="mode" ShowSoft="showSoft"
-                     FitWidth="stageWidth" OnSelect="Select" OnHover="h => hover = h" />
+                     OnSelect="Select" OnHover="h => hover = h" />
         }
         else
         {
@@ -117,9 +115,6 @@
     private bool showSoft = true;
     private string? pinned, hover;
     private string requirement = "";
-    private ElementReference stage;
-    private DotNetObjectReference<App>? self;
-    private double stageWidth;
 
     // Hover only previews a chain on the diagram; the side panel follows clicks.
     private string? Focus => string.IsNullOrEmpty(requirement) ? pinned : null;
@@ -188,27 +183,5 @@
     private void Key(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") Close();
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender) return;
-        self = DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("taskGraph.observeWidth", stage, self);
-    }
-
-    [JSInvokable]
-    public void OnStageWidth(double width)
-    {
-        if (Math.Abs(width - stageWidth) < 1) return;
-        stageWidth = width;
-        StateHasChanged();
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        try { await JS.InvokeVoidAsync("taskGraph.unobserve", stage); }
-        catch (JSDisconnectedException) { }
-        self?.Dispose();
     }
 }
