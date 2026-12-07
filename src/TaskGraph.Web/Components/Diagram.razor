@@ -73,7 +73,7 @@
     [Parameter, EditorRequired] public Plan Plan { get; set; } = default!;
     [Parameter] public string? Focus { get; set; }
     [Parameter] public IReadOnlySet<string>? Highlight { get; set; }
-    [Parameter] public ArrowMode Mode { get; set; } = ArrowMode.CrossLane;
+    [Parameter] public ArrowMode Mode { get; set; } = ArrowMode.CrossStory;
     [Parameter] public bool ShowSoft { get; set; } = true;
     [Parameter] public double ColWidth { get; set; } = 92;
     [Parameter] public EventCallback<string> OnSelect { get; set; }
@@ -143,7 +143,7 @@
         if (!inChain)
         {
             // One story-level arrow stands for a whole group of dependencies: shown in "all" mode or in a chain.
-            if (Mode == ArrowMode.None || (Mode == ArrowMode.CrossLane && (!cross || e.ViaStory)) || (e.Soft && !ShowSoft)) return null;
+            if (Mode == ArrowMode.None || (Mode == ArrowMode.CrossStory && (!cross || e.ViaStory)) || (e.Soft && !ShowSoft)) return null;
             cls = Active ? "ed ed-faint" : "ed";
         }
         else
