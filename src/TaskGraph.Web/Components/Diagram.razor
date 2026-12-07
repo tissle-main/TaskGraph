@@ -1,8 +1,8 @@
 @namespace TaskGraph.Web.Components
 @* Stories as rows, execution steps as columns. Tasks in the same column can run in parallel.
-   Lines show what waits for what; chevrons on them point the way. Click a task to see its chain. *@
+   Lines show what waits for what; chevrons on them point the way. Hover a task to preview its chain, click it to open its panel. *@
 
-<div class="scroll">
+<div class="scroll" @onmouseleave="() => OnHover.InvokeAsync(null)">
     @* step header: a separate strip that stays on top while the rows scroll *@
     <svg class="steps" width="@Svg.N(W)" height="@Svg.N(HeadH)" viewBox="0 0 @Svg.N(W) @Svg.N(HeadH)" aria-hidden="true">
         <text x="12" y="17" class="t-mut">Крок</text>
@@ -64,7 +64,7 @@
             var b = Boxes[t.Id];
             var (cls, dim) = TaskClass(t);
             <g class="nd @cls" opacity="@(dim ? "0.28" : "1")" tabindex="0" role="button" aria-label="@($"{t.Id} {t.Title}")"
-               @onclick="() => OnSelect.InvokeAsync(t.Id)"
+               @onclick="() => OnSelect.InvokeAsync(t.Id)" @onmouseover="() => OnHover.InvokeAsync(t.Id)"
                @onkeydown="e => Key(e, t.Id)">
                 <rect x="@Svg.N(b.X)" y="@Svg.N(b.Y - 3)" width="@Svg.N(b.W)" height="@Svg.N(b.H + 6)" fill="transparent" />
                 <rect x="@Svg.N(b.X)" y="@Svg.N(b.Y)" width="@Svg.N(b.W)" height="@Svg.N(b.H)" rx="4" class="box" />
@@ -83,6 +83,7 @@
     /// <summary>Width of the area the diagram sits in; columns stretch to fill it. 0 = unknown.</summary>
     [Parameter] public double FitWidth { get; set; }
     [Parameter] public EventCallback<string> OnSelect { get; set; }
+    [Parameter] public EventCallback<string?> OnHover { get; set; }
 
     private const double LabelWidth = 214, MinCol = 60, MaxCol = 190, DefaultCol = 80, RightPad = 16, HeadH = 42, Top = 56, BoxH = 22, Gap = 4, RowPad = 5, MinRow = 32;
     private const double ChevronSpacing = 110, ChevronClear = 22;
