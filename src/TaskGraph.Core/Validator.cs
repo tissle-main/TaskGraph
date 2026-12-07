@@ -29,7 +29,7 @@ public static partial class Validator
             if (string.IsNullOrWhiteSpace(req.Title)) d.Error("required", "Потрібна назва вимоги.", path + ".title");
         }
 
-        // Stories, tasks and milestones share one id space.
+        // Stories and tasks share one id space.
         var items = new Dictionary<string, string>();
         var storyOf = new Dictionary<string, string>();
         void Register(string? id, string path)
@@ -62,14 +62,6 @@ public static partial class Validator
             }
         }
 
-        foreach (var (m, i) in (doc.Milestones ?? []).Select((m, i) => (m, i)))
-        {
-            var path = $"milestones[{i}]";
-            Register(m.Id, path);
-            if (string.IsNullOrWhiteSpace(m.Title)) d.Error("required", "Потрібна назва віхи.", path + ".title");
-            if (m.After is not { Count: > 0 }) d.Error("required", "Віха має залежати хоча б від однієї задачі чи історії.", path + ".after");
-        }
-
         void CheckRefs(string? ownerId, List<string>? refs, string path)
         {
             if (refs is null) return;
@@ -97,8 +89,6 @@ public static partial class Validator
                 WarnOverlap(task.After, task.SoftAfter, tp, d);
             }
         }
-        foreach (var (m, i) in (doc.Milestones ?? []).Select((m, i) => (m, i)))
-            CheckRefs(m.Id, m.After, $"milestones[{i}].after");
     }
 
     private static bool CheckId(string? id, string path, Diagnostics d)

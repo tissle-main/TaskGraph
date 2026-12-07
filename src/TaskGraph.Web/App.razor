@@ -9,7 +9,7 @@
             <p class="mut">
                 @if (Plan is not null)
                 {
-                    <span>Найдовший ланцюг: @LongestChain. Задачі в одній колонці можна робити паралельно.@if (Plan.Milestones.Count > 0) { <span> Віхи: @string.Join(", ", Plan.Milestones.Select(m => $"{m.Id} «{m.Title}» після кроку {m.AfterStep}")).</span> }</span>
+                    <span>Історії — рядки, кроки виконання — колонки. Задачі в одній колонці можна робити паралельно.</span>
                 }
                 else
                 {
@@ -85,7 +85,6 @@
             </div>
             <div class="legend">
                 <span><i class="sw bar"></i>задача</span>
-                <span><i class="sw crit"></i>найдовший ланцюг</span>
                 <span><i class="sw up"></i>на що чекає вибрана</span>
                 <span><i class="sw down"></i>хто чекає на вибрану</span>
                 <span><i class="sw tech"></i>технічна робота</span>
@@ -137,9 +136,6 @@
     private int WidestCount => Plan?.Width(WidestStep) ?? 0;
     private int StoryCount => Plan?.Stories.Count(s => !s.IsTechnical) ?? 0;
 
-    private string LongestChain =>
-        Plan is null ? "" : string.Join(" → ", Plan.Stories.Where(s => s.IsCritical).OrderBy(s => s.FirstStep).Select(s => s.Id));
-
     protected override void OnInitialized() => LoadSample();
 
     private void LoadSample()
@@ -174,7 +170,7 @@
         hover = null;
         requirement = "";
         // Start with the task that most others wait for: the best first view of the graph.
-        pinned = Plan?.Edges.Where(e => !e.Soft).GroupBy(e => e.From)
+        pinned = Plan?.Edges.Where(e => !e.Soft && !e.ViaStory).GroupBy(e => e.From)
             .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault()
             ?? Plan?.Tasks.FirstOrDefault()?.Id;
     }

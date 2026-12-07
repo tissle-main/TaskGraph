@@ -39,10 +39,6 @@ requirements:
   - { id: NFR-008, title: "Доступність 99,9%" }
   - { id: NFR-009, title: "100 одночасних користувачів" }
 
-milestones:
-  - { id: M1, title: "Основа готова", after: [BASE] }
-  - { id: M2, title: "Функції готові", after: [US-01, US-02, US-03, US-04, US-05, US-06, US-07, US-08, US-09, US-10, US-11, US-12, US-13, US-14, US-15, US-16, US-17, US-18, US-19, MAIL, OPS] }
-
 stories:
   # ---------- Технічна основа ----------
   - id: BASE
@@ -84,7 +80,7 @@ stories:
     want: зареєструватися за email і паролем
     so_that: мати власний обліковий запис для бронювання
     requirements: [REQ-001]
-    after: [M1]
+    after: [BASE]
     tasks:
       - id: A-1.1
         title: "Реєстрація: унікальний email, правила пароля"
@@ -96,7 +92,7 @@ stories:
     want: увійти за email і паролем
     so_that: стати користувачем і працювати з бронюваннями
     requirements: [REQ-002, NFR-005, NFR-006]
-    after: [M1]
+    after: [BASE]
     tasks:
       - id: A-1.2
         title: Вхід і видача сесії
@@ -117,7 +113,7 @@ stories:
     want: вийти з системи
     so_that: ніхто інший не працював від мого імені на цьому пристрої
     requirements: [REQ-020]
-    after: [M1]
+    after: [BASE]
     tasks:
       - id: A-2.1
         title: Вихід
@@ -130,7 +126,7 @@ stories:
     want: відновити його через лист на свій email
     so_that: знову отримати доступ до облікового запису
     requirements: [REQ-021, NFR-005]
-    after: [M1]
+    after: [BASE]
     tasks:
       - id: A-3.1
         title: Запит на відновлення
@@ -148,7 +144,7 @@ stories:
     want: змінити свій пароль
     so_that: підтримувати безпеку облікового запису
     requirements: [REQ-022]
-    after: [M1]
+    after: [BASE]
     tasks:
       - id: A-2.2
         title: Зміна пароля
@@ -162,7 +158,7 @@ stories:
     want: отримати список кімнат
     so_that: вибрати, яку бронювати
     requirements: [REQ-003, REQ-004, REQ-005, NFR-007]
-    after: [M1]
+    after: [BASE]
     soft_after: [A-1.2]
     tasks:
       - id: B-1.1
@@ -175,7 +171,7 @@ stories:
     want: переглянути активні бронювання кімнати на конкретний день
     so_that: знайти вільний час
     requirements: [REQ-010, NFR-007]
-    after: [M1]
+    after: [BASE]
     soft_after: [A-1.2]
     tasks:
       - id: B-3.1
@@ -189,7 +185,7 @@ stories:
     want: забронювати кімнату на певний період
     so_that: вона була закріплена за мною
     requirements: [REQ-006, REQ-009, REQ-013, REQ-016, REQ-023, NFR-001, NFR-007]
-    after: [M1]
+    after: [BASE]
     soft_after: [A-1.2]
     tasks:
       - id: B-2.1
@@ -223,7 +219,7 @@ stories:
     want: скасувати своє бронювання
     so_that: звільнити кімнату, яка мені вже не потрібна
     requirements: [REQ-007, REQ-008, REQ-009, REQ-023]
-    after: [M1]
+    after: [BASE]
     soft_after: [A-1.2]
     tasks:
       - id: B-4.1
@@ -241,7 +237,7 @@ stories:
     want: експортувати своє підтверджене бронювання як календар (iCalendar)
     so_that: додати його до свого календаря
     requirements: [REQ-012]
-    after: [M1]
+    after: [BASE]
     soft_after: [A-1.2]
     tasks:
       - id: B-5.1
@@ -256,7 +252,7 @@ stories:
     want: оплатити своє бронювання платної кімнати
     so_that: воно стало підтвердженим
     requirements: [REQ-011, REQ-013, REQ-018, NFR-002]
-    after: [M1]
+    after: [BASE]
     soft_after: [A-1.2]
     tasks:
       - id: C-1.1
@@ -294,7 +290,7 @@ stories:
     want: дізнатися, що оплату відхилено, і спробувати ще раз
     so_that: усе ж підтвердити бронювання
     requirements: [REQ-011, REQ-023]
-    after: [M1]
+    after: [BASE]
     soft_after: [A-1.2]
     tasks:
       - id: C-3.2
@@ -308,7 +304,7 @@ stories:
     want: знати, що мою оплату отримано, але бронювання не підтверджено
     so_that: розуміти, що кошти буде повернуто
     requirements: [REQ-011, REQ-017, REQ-023]
-    after: [M1]
+    after: [BASE]
     soft_after: [A-1.2]
     tasks:
       - id: C-3.3
@@ -322,7 +318,7 @@ stories:
     want: отримувати повідомлення про кожну оплату, кошти за яку треба повернути
     so_that: повернути їх користувачу
     requirements: [REQ-007, REQ-017, REQ-019]
-    after: [M1]
+    after: [BASE]
     tasks:
       - id: D-2.2
         title: Повідомлення підтримці
@@ -336,7 +332,7 @@ stories:
     want: вручну надати користувачу роль «Бухгалтер»
     so_that: він отримав доступ до звітності
     requirements: [REQ-014]
-    after: [M1]
+    after: [BASE]
     tasks:
       - id: A-4.1
         title: Політика доступу «лише бухгалтер» і спосіб, яким оператор надає роль
@@ -350,7 +346,7 @@ stories:
     want: експортувати успішні платежі за день у CSV
     so_that: вести облік
     requirements: [REQ-015]
-    after: [M1]
+    after: [BASE]
     soft_after: [A-1.2]
     tasks:
       - id: E-1.1
@@ -368,7 +364,7 @@ stories:
     want: бачити всю історію дій
     so_that: розбиратися в спірних випадках
     requirements: [REQ-024, REQ-025]
-    after: [M1]
+    after: [BASE]
     soft_after: [A-1.2]
     tasks:
       - id: E-2.1
@@ -392,7 +388,7 @@ stories:
     want: бачити історію оплат
     so_that: перевіряти рух коштів
     requirements: [REQ-025]
-    after: [M1]
+    after: [BASE]
     tasks:
       - id: E-3.2
         title: Історія оплат для бухгалтера
@@ -406,7 +402,7 @@ stories:
     want: бачити історію своїх дій
     so_that: перевірити, що і коли я робив
     requirements: [REQ-025]
-    after: [M1]
+    after: [BASE]
     soft_after: [A-1.2]
     tasks:
       - id: E-3.3
@@ -419,7 +415,7 @@ stories:
     kind: technical
     title: Надсилання листів
     requirements: [NFR-003, NFR-004, REQ-013, REQ-021, REQ-023]
-    after: [M1]
+    after: [BASE]
     tasks:
       - id: D-1.1
         title: Лист зберігається разом зі зміною, що його спричинила
@@ -443,7 +439,7 @@ stories:
     kind: technical
     title: Розгортання і моніторинг
     requirements: [NFR-001, NFR-008]
-    after: [M1]
+    after: [BASE]
     tasks:
       - id: D-3.1
         title: Розгортання кількох екземплярів сервера
@@ -458,7 +454,7 @@ stories:
     kind: technical
     title: Спільна перевірка
     requirements: [NFR-007, NFR-009]
-    after: [M2]
+    after: [US-01, US-02, US-03, US-04, US-05, US-06, US-07, US-08, US-09, US-10, US-11, US-12, US-13, US-14, US-15, US-16, US-17, US-18, US-19, MAIL, OPS]
     tasks:
       - id: F-1.1
         title: Наскрізні сценарії

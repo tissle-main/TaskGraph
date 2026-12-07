@@ -22,7 +22,7 @@
             var x = X(s);
             var width = Plan.Width(s);
             <g>
-                <line x1="@Svg.N(x)" y1="4" x2="@Svg.N(x)" y2="@Svg.N(H - 26)" class="grid" />
+                <line x1="@Svg.N(x)" y1="4" x2="@Svg.N(x)" y2="@Svg.N(H - 8)" class="grid" />
                 <text x="@Svg.N(x + ColWidth / 2)" y="22" text-anchor="middle" class="t-step">@s</text>
                 <text x="@Svg.N(x + ColWidth / 2)" y="40" text-anchor="middle" class="@(width == MaxWidth ? "t-mut t-wide" : "t-mut")">@width</text>
             </g>
@@ -38,19 +38,8 @@
                 {
                     <rect x="0" y="@Svg.N(y)" width="@Svg.N(W)" height="@Svg.N(h)" class="row-tech" />
                 }
-                <text x="12" y="@Svg.N(y + 20)" class="@(story.IsCritical ? "t-story t-crit" : "t-story")">@story.Id@(story.IsTechnical ? " · технічна" : "")</text>
+                <text x="12" y="@Svg.N(y + 20)" class="t-story">@story.Id@(story.IsTechnical ? " · технічна" : "")</text>
                 <text x="12" y="@Svg.N(y + 38)" class="t-mut">@Short(story.Title, 30)<title>@story.Title</title></text>
-            </g>
-        }
-
-        @* milestones: a line after the step they wait for *@
-        @foreach (var m in Plan.Milestones)
-        {
-            var x = X(m.AfterStep + 1);
-            <g>
-                <line x1="@Svg.N(x)" y1="48" x2="@Svg.N(x)" y2="@Svg.N(H - 26)" class="ms" />
-                <path d="M@(Svg.N(x)),@(Svg.N(H - 30)) l6,6 l-6,6 l-6,-6z" class="ms-mark" />
-                <text x="@Svg.N(x + 9)" y="@Svg.N(H - 8)" class="t-ms">@m.Id<title>@m.Title</title></text>
             </g>
         }
 
@@ -117,7 +106,7 @@
             y += h;
         }
         W = X(Plan.Steps + 1) + 24;
-        H = y + 36;
+        H = y + 16;
         MaxWidth = Enumerable.Range(1, Math.Max(1, Plan.Steps)).Max(Plan.Width);
         _up = Focus is null ? new HashSet<string>() : Plan.Upstream(Focus);
         _down = Focus is null ? new HashSet<string>() : Plan.Downstream(Focus);
@@ -136,7 +125,7 @@
             if (_down.Contains(t.Id)) return ("down", false);
         }
         if (Highlight is not null && Highlight.Contains(t.Id)) return ("up", false);
-        return (t.IsCritical ? "crit" : "", Active);
+        return ("", Active);
     }
 
     private string? EdgePath(DependencyEdge e, out string cls, out string marker)
@@ -147,12 +136,14 @@
         var upE = !e.Soft && (e.To == Focus || _up.Contains(e.To)) && _up.Contains(e.From);
         var downE = !e.Soft && (e.From == Focus || _down.Contains(e.From)) && _down.Contains(e.To);
         var softE = e.Soft && Focus is not null && (e.From == Focus || e.To == Focus);
-        var inChain = Focus is not null && (upE || downE || softE);
+        // A story-level arrow stands for many dependencies: in a chain, draw it only where it touches the selected task.
+        var inChain = Focus is not null && (upE || downE || softE) && (!e.ViaStory || e.From == Focus || e.To == Focus);
         var cross = a.StoryId != b.StoryId;
 
         if (!inChain)
         {
-            if (Mode == ArrowMode.None || (Mode == ArrowMode.CrossLane && !cross) || (e.Soft && !ShowSoft)) return null;
+            // One story-level arrow stands for a whole group of dependencies: shown in "all" mode or in a chain.
+            if (Mode == ArrowMode.None || (Mode == ArrowMode.CrossLane && (!cross || e.ViaStory)) || (e.Soft && !ShowSoft)) return null;
             cls = Active ? "ed ed-faint" : "ed";
         }
         else

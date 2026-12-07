@@ -8,7 +8,6 @@ public sealed class TaskGraphDocument
     public string? Format { get; set; }
     public ProjectInfo? Project { get; set; }
     public List<Requirement>? Requirements { get; set; }
-    public List<Milestone>? Milestones { get; set; }
     public List<Story>? Stories { get; set; }
 
     public const string CurrentFormat = "taskgraph/1";
@@ -25,13 +24,6 @@ public sealed class Requirement
     public string? Id { get; set; }
     public string? Title { get; set; }
     public string? Source { get; set; }
-}
-
-public sealed class Milestone
-{
-    public string? Id { get; set; }
-    public string? Title { get; set; }
-    public List<string>? After { get; set; }
 }
 
 /// <summary>A User Story (kind "story", the default) or a group of technical work (kind "technical").</summary>
