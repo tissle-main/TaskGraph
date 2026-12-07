@@ -58,7 +58,9 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .ed-faint{opacity:.12}
 .ed-up{stroke:var(--up);stroke-width:2;opacity:1}
 .ed-down{stroke:var(--down);stroke-width:2;opacity:1}
-.ed-soft{stroke-dasharray:4 3}
+.ed-soft path:first-of-type{stroke-dasharray:4 3}
+.ed .ed-mark{stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ed-up .ed-mark,.ed-down .ed-mark{stroke-width:2.2}
 .nd{cursor:pointer}
 .nd .box{fill:var(--bar)}
 .nd .t-box{font-size:13px;fill:var(--bartx)}
