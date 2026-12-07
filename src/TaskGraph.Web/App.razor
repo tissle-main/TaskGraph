@@ -90,15 +90,14 @@
         <aside class="side" aria-label="Опис задачі">
             <button class="close" @onclick="Close" title="Закрити (Esc)" aria-label="Закрити панель">×</button>
             <DetailPanel Plan="Plan" Document="Doc" Focus="@Focus" Requirement="@(string.IsNullOrEmpty(requirement) ? null : requirement)"
-                         Highlight="Highlight" OnSelect="Select" />
+                         Highlight="Highlight" OnSelect="Select" OnRequirement="r => requirement = r" />
             <div class="legend">
                 <span><i class="sw up"></i>на що чекає</span>
                 <span><i class="sw down"></i>хто чекає</span>
-                <span><i class="ln"></i>не почати без неї</span>
+                <span><i class="ln"></i>обов'язкова залежність</span>
                 <span><i class="ln soft"></i>можна з тестовою заміною</span>
                 <span><i class="sw tech"></i>технічна</span>
             </div>
-            <p class="mut small foot">Формат taskgraph/1 · порядок обчислюється лише із залежностей: ні дат, ні тривалостей у файлі немає.</p>
         </aside>
     }
 </div>
