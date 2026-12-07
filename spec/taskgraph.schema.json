@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/taskgraph/1/taskgraph.schema.json",
+  "$id": "https://github.com/tissle-main/TaskGraph/spec/taskgraph.schema.json",
   "title": "taskgraph/1",
-  "description": "Задачі проєкту, їхня послідовність і залежності. Дат немає: порядок і розклад обчислюються.",
+  "description": "User Stories, їхні задачі й залежності. Ні дат, ні тривалостей: порядок виконання обчислюється із залежностей.",
   "type": "object",
-  "required": ["format", "project", "lanes", "tasks"],
+  "required": ["format", "project", "stories"],
   "additionalProperties": false,
   "properties": {
     "format": { "const": "taskgraph/1" },
@@ -17,28 +17,8 @@
         "description": { "type": "string" }
       }
     },
-    "units": {
-      "description": "Що означає одиниця оцінки (estimate). Лише підпис для людей; на розрахунок не впливає.",
-      "type": "string",
-      "default": "дні"
-    },
-    "lanes": {
-      "description": "Потоки. Задачі одного потоку виконуються одна за одною в порядку файлу.",
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "required": ["id", "name"],
-        "additionalProperties": false,
-        "properties": {
-          "id": { "$ref": "#/$defs/id" },
-          "name": { "type": "string", "minLength": 1 },
-          "description": { "type": "string" }
-        }
-      }
-    },
     "requirements": {
-      "description": "Необов'язковий перелік вимог, на які посилаються задачі.",
+      "description": "Необов'язковий перелік вимог, на які посилаються історії.",
       "type": "array",
       "items": {
         "type": "object",
@@ -61,14 +41,14 @@
         "properties": {
           "id": { "$ref": "#/$defs/id" },
           "title": { "type": "string", "minLength": 1 },
-          "after": { "$ref": "#/$defs/refs" }
+          "after": { "$ref": "#/$defs/refs", "minItems": 1 }
         }
       }
     },
-    "tasks": {
+    "stories": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/task" }
+      "items": { "$ref": "#/$defs/story" }
     }
   },
   "$defs": {
@@ -77,23 +57,45 @@
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
     },
     "refs": {
-      "description": "Ідентифікатори задач, підзадач або віх.",
+      "description": "Ідентифікатори історій, задач або віх.",
       "type": "array",
       "items": { "$ref": "#/$defs/id" },
       "uniqueItems": true
     },
-    "estimate": {
-      "description": "Відносний розмір у одиницях units. Кратний 0,5. Якщо не вказано, вважається 1.",
-      "type": "number",
-      "exclusiveMinimum": 0,
-      "multipleOf": 0.5
-    },
-    "common": {
+    "story": {
       "type": "object",
+      "required": ["id", "title", "tasks"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1 },
+        "kind": {
+          "description": "story — User Story (за замовчуванням); technical — технічна робота поза історіями.",
+          "enum": ["story", "technical"]
+        },
+        "as": { "type": "string", "description": "Як <роль>" },
+        "want": { "type": "string", "description": "я хочу <дія>" },
+        "so_that": { "type": "string", "description": "щоб <цінність>" },
+        "description": { "type": "string" },
+        "requirements": { "$ref": "#/$defs/refs" },
+        "after": { "$ref": "#/$defs/refs" },
+        "soft_after": { "$ref": "#/$defs/refs" },
+        "tasks": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/task" }
+        }
+      }
+    },
+    "task": {
+      "type": "object",
+      "required": ["id", "title"],
+      "additionalProperties": false,
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "title": { "type": "string", "minLength": 1 },
         "description": { "type": "string" },
+        "done_when": { "type": "string", "minLength": 1 },
         "after": { "$ref": "#/$defs/refs" },
         "soft_after": { "$ref": "#/$defs/refs" },
         "needs_decision": {
@@ -103,35 +105,6 @@
         },
         "status": { "enum": ["todo", "in_progress", "done"] }
       }
-    },
-    "subtask": {
-      "type": "object",
-      "allOf": [{ "$ref": "#/$defs/common" }],
-      "required": ["id", "title"],
-      "unevaluatedProperties": false,
-      "properties": {
-        "estimate": { "$ref": "#/$defs/estimate" },
-        "done_when": { "type": "string", "minLength": 1 }
-      }
-    },
-    "task": {
-      "type": "object",
-      "allOf": [{ "$ref": "#/$defs/common" }],
-      "required": ["id", "title", "lane"],
-      "unevaluatedProperties": false,
-      "properties": {
-        "lane": { "$ref": "#/$defs/id" },
-        "requirements": { "$ref": "#/$defs/refs" },
-        "stories": { "type": "array", "items": { "type": "string" } },
-        "estimate": { "$ref": "#/$defs/estimate" },
-        "done_when": { "type": "string", "minLength": 1 },
-        "subtasks": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "$ref": "#/$defs/subtask" }
-        }
-      },
-      "not": { "required": ["subtasks", "estimate"] }
     }
   }
 }

@@ -1,66 +1,72 @@
 @namespace TaskGraph.Web.Components
-@* What the selected unit is, what it waits for and who waits for it; or the impact of a requirement. *@
+@* The selected task with its story, what it waits for and who waits for it; or the impact of a requirement. *@
 
 <div class="det" aria-live="polite">
-    @if (Requirement is not null && Highlight is not null)
+    @if (Requirement is not null && Highlight is { Count: > 0 })
     {
-        var tasks = Schedule.Tasks.Where(t => t.UnitIds.Any(Highlight.Contains)).ToList();
-        var lanes = tasks.Select(t => t.LaneId).Distinct().ToList();
-        var critical = tasks.Where(t => t.IsCritical).Select(t => t.Id).ToList();
+        var stories = Plan.Stories.Where(s => s.TaskIds.Any(Highlight.Contains)).ToList();
+        var steps = Highlight.Select(id => Plan.Task(id).Step).ToList();
+        var critical = Highlight.Where(id => Plan.Task(id).IsCritical).Order().ToList();
         var req = Document?.Requirements?.FirstOrDefault(r => r.Id == Requirement);
         <div>
             <h4>Якщо змінити вимогу</h4>
             <h3>@Requirement · @req?.Title</h3>
-            <p class="meta">Перегляду потребуватимуть <b>@Highlight.Count</b> одиниць роботи в <b>@tasks.Count</b> задачах, потоки: <b>@string.Join(", ", lanes)</b>.</p>
+            <p class="meta">Перегляду потребуватимуть <b>@Highlight.Count</b> задач в <b>@stories.Count</b> історіях, кроки <b>@steps.Min()–@steps.Max()</b>.</p>
             <p class="meta">
                 @if (critical.Count > 0)
                 {
-                    <span><b class="c">@string.Join(", ", critical)</b> на критичному шляху: додаткова робота тут зсуває кінець плану.</span>
+                    <span><b class="c">@string.Join(", ", critical)</b> у найдовшому ланцюгу: нова залежність тут додасть кроків усьому плану.</span>
                 }
                 else
                 {
-                    <span>Критичного шляху зміна не торкається: її поглине запас потоків.</span>
+                    <span>Найдовшого ланцюга зміна не торкається: її поглине запас кроків.</span>
                 }
             </p>
         </div>
         <div>
-            <h4>Задачі</h4>
+            <h4>Історії</h4>
             <div class="chips">
-                @foreach (var t in tasks)
+                @foreach (var s in stories)
                 {
-                    <button class="chip u" @onclick="() => OnSelect.InvokeAsync(t.UnitIds[0])">@t.Id</button>
+                    <button class="chip u" @onclick="() => OnSelect.InvokeAsync(s.TaskIds[0])">@s.Id</button>
                 }
             </div>
         </div>
     }
+    else if (Requirement is not null)
+    {
+        <p class="none">Жодна історія не посилається на @Requirement.</p>
+    }
     else if (Focus is not null)
     {
-        var u = Schedule.Unit(Focus);
-        var t = Schedule.Task(u.TaskId);
-        var lane = Schedule.Lanes.First(l => l.Id == u.LaneId);
-        var into = Schedule.Edges.Where(e => e.To == u.Id).ToList();
-        var outOf = Schedule.Edges.Where(e => e.From == u.Id).ToList();
-        var up = Schedule.Upstream(u.Id).Count;
-        var down = Schedule.Downstream(u.Id).Count;
+        var t = Plan.Task(Focus);
+        var s = Plan.Story(t.StoryId);
+        var into = Plan.Edges.Where(e => e.To == t.Id).ToList();
+        var outOf = Plan.Edges.Where(e => e.From == t.Id).ToList();
         <div>
             <h4>
-                @(u.Id == t.Id ? lane.Name : $"{t.Id} · {t.Title}")
-                @if (u.IsCritical) { <span class="flag">критичний шлях</span> }
+                @s.Id · @s.Title@(s.IsTechnical ? " · технічна робота" : "")
+                @if (t.IsCritical) { <span class="flag">найдовший ланцюг</span> }
             </h4>
-            <h3>@u.Id. @u.Title</h3>
+            @if (s.Source.As is not null && s.Source.Want is not null)
+            {
+                <p class="story"><b>Як</b> @s.Source.As, <b>я хочу</b> @s.Source.Want@(s.Source.SoThat is null ? "." : ", ")
+                    @if (s.Source.SoThat is not null) { <span><b>щоб</b> @s.Source.SoThat.</span> }
+                </p>
+            }
+            <h3>@t.Id. @t.Title</h3>
             <p class="meta">
-                <b>оцінка @Svg.Human(u.Estimate)</b> (@Schedule.UnitsLabel) · позиція @Svg.Human(u.Start)–@Svg.Human(u.End) · @lane.Name
-                @if (!u.IsCritical) { <span> · запас @Svg.Human(u.Float)</span> }
+                <b>крок @t.Step</b> з @Plan.Steps · паралельно ще @(Plan.Width(t.Step) - 1)
+                @if (!t.IsCritical) { <span> · запас @t.Slack @Svg.Plural(t.Slack, "крок", "кроки", "кроків")</span> }
             </p>
-            @if (u.Source.DoneWhen is { } done) { <p class="body"><span class="mut">Готово, коли:</span> @done</p> }
-            @if (u.Source.NeedsDecision is { } nd) { <p class="body decision"><b>Потрібне рішення:</b> @nd</p> }
-            @{ var refs = (t.Source.Stories ?? []).Concat(t.Source.Requirements ?? []).ToList(); }
-            @if (refs.Count > 0) { <p class="meta">@string.Join(" · ", refs)</p> }
+            @if (t.Source.DoneWhen is { } done) { <p class="body"><span class="mut">Готово, коли:</span> @done</p> }
+            @if (t.Source.NeedsDecision is { } nd) { <p class="body decision"><b>Потрібне рішення:</b> @nd</p> }
+            @if (s.Source.Requirements is { Count: > 0 } reqs) { <p class="meta">@string.Join(" · ", reqs)</p> }
         </div>
         <div>
-            <h4>Чекає на (@up у ланцюгу)</h4>
+            <h4>Чекає на (@Plan.Upstream(t.Id).Count у ланцюгу)</h4>
             <div class="chips">
-                @if (into.Count == 0) { <span class="none">Нічого, крім порядку в потоці та віх.</span> }
+                @if (into.Count == 0) { <span class="none">Нічого, крім віх.</span> }
                 @foreach (var e in into)
                 {
                     <button class="chip @(e.Soft ? "x" : "u")" title="@(e.Soft ? "можна почати з тестовою заміною" : "")" @onclick="() => OnSelect.InvokeAsync(e.From)">@e.From</button>
@@ -68,9 +74,9 @@
             </div>
         </div>
         <div>
-            <h4>На неї чекають (@down у ланцюгу)</h4>
+            <h4>На неї чекають (@Plan.Downstream(t.Id).Count у ланцюгу)</h4>
             <div class="chips">
-                @if (outOf.Count == 0) { <span class="none">Ніхто: кінцева одиниця.</span> }
+                @if (outOf.Count == 0) { <span class="none">Ніхто: кінцева задача.</span> }
                 @foreach (var e in outOf)
                 {
                     <button class="chip @(e.Soft ? "x" : "d")" @onclick="() => OnSelect.InvokeAsync(e.To)">@e.To</button>
@@ -80,15 +86,16 @@
     }
     else
     {
-        <p class="none">Виберіть блок на діаграмі.</p>
+        <p class="none">Виберіть задачу на діаграмі.</p>
     }
 </div>
 
 @code {
-    [Parameter, EditorRequired] public Schedule Schedule { get; set; } = default!;
+    [Parameter, EditorRequired] public Plan Plan { get; set; } = default!;
     [Parameter] public TaskGraphDocument? Document { get; set; }
     [Parameter] public string? Focus { get; set; }
     [Parameter] public string? Requirement { get; set; }
     [Parameter] public IReadOnlySet<string>? Highlight { get; set; }
     [Parameter] public EventCallback<string> OnSelect { get; set; }
+
 }
