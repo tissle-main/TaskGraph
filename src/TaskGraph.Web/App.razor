@@ -2,44 +2,53 @@
 
 <PageTitle>@(Doc?.Project?.Name is { } n ? $"{n} · TaskGraph" : "TaskGraph")</PageTitle>
 
-<header class="band head">
-    <div class="wrap head-grid">
-        <div>
-            <h1>@(Doc?.Project?.Name ?? "TaskGraph")</h1>
-            <p class="mut">
-                @if (Plan is not null)
-                {
-                    <span>Історії — рядки, кроки виконання — колонки. Задачі в одній колонці можна робити паралельно.</span>
-                }
-                else
-                {
-                    <span>Відкрийте файл .taskgraph.yaml або .taskgraph.json.</span>
-                }
-            </p>
+<div class="app">
+<header class="bar">
+    <h1>@(Doc?.Project?.Name ?? "TaskGraph")</h1>
+    @if (Plan is not null)
+    {
+        <div class="figs" title="Історії — рядки, кроки виконання — колонки. Задачі в одній колонці можна робити паралельно.">
+            <span class="last"><b>@Plan.Steps</b> @Svg.Plural(Plan.Steps, "крок", "кроки", "кроків")</span>
+            <span><b>@WidestCount</b> паралельно на кроці @WidestStep</span>
+            <span><b>@StoryCount</b> @Svg.Plural(StoryCount, "історія", "історії", "історій"), <b>@Plan.Tasks.Count</b> @Svg.Plural(Plan.Tasks.Count, "задача", "задачі", "задач")</span>
         </div>
-        @if (Plan is not null)
-        {
-            <div class="figs">
-                <div class="last"><b>@Plan.Steps</b><span>@Svg.Plural(Plan.Steps, "крок", "кроки", "кроків")</span></div>
-                <div><b>@WidestCount</b><span>паралельно на кроці @WidestStep</span></div>
-                <div><b>@StoryCount</b><span>@Svg.Plural(StoryCount, "історія", "історії", "історій"), @Plan.Tasks.Count @Svg.Plural(Plan.Tasks.Count, "задача", "задачі", "задач")</span></div>
-            </div>
-        }
+    }
+    <div class="files">
+        <span class="mut small">@FileName</span>
+        <label class="btn">
+            Відкрити файл
+            <InputFile OnChange="OpenFile" accept=".yaml,.yml,.json" class="hidden-input" />
+        </label>
+        <button class="btn ghost" @onclick="LoadSample">Приклад</button>
+        <button class="btn ghost" aria-pressed="@(editing ? "true" : "false")" @onclick="() => editing = !editing">Текст</button>
     </div>
 </header>
 
-<section class="band tight">
-    <div class="wrap">
-        <div class="ctl">
-            <label class="btn">
-                Відкрити файл
-                <InputFile OnChange="OpenFile" accept=".yaml,.yml,.json" class="hidden-input" />
-            </label>
-            <button class="btn ghost" @onclick="LoadSample">Приклад RoomBooking</button>
-            <button class="btn ghost" @onclick="() => editing = !editing">@(editing ? "Сховати текст" : "Редагувати текст")</button>
-            <span class="mut small">@FileName</span>
+@if (Plan is not null)
+{
+    <div class="bar ctl">
+        <div class="seg" role="group" aria-label="Які лінії показувати">
+            <button aria-pressed="@(mode == ArrowMode.CrossStory ? "true" : "false")" @onclick="() => mode = ArrowMode.CrossStory">Між історіями</button>
+            <button aria-pressed="@(mode == ArrowMode.All ? "true" : "false")" @onclick="() => mode = ArrowMode.All">Усі</button>
+            <button aria-pressed="@(mode == ArrowMode.None ? "true" : "false")" @onclick="() => mode = ArrowMode.None">Без ліній</button>
         </div>
+        <label class="chk"><input type="checkbox" @bind="showSoft" /> Пунктирні</label>
+        <label class="chk">Ширина <input type="range" min="48" max="140" step="4" @bind="colWidth" @bind:event="oninput" /></label>
+        @if (Doc?.Requirements is { Count: > 0 } reqs)
+        {
+            <select @bind="requirement" @bind:after="OnRequirementChanged" aria-label="Підсвітити задачі вимоги">
+                <option value="">Підсвітити вимогу…</option>
+                @foreach (var r in reqs)
+                {
+                    <option value="@r.Id">@r.Id · @r.Title</option>
+                }
+            </select>
+        }
+    </div>
+}
 
+<div class="main">
+    <div class="stage">
         @if (editing)
         {
             <div class="editor">
@@ -64,53 +73,32 @@
 
         @if (Plan is not null)
         {
-            <div class="ctl">
-                <div class="seg" role="group" aria-label="Які стрілки показувати">
-                    <button aria-pressed="@(mode == ArrowMode.CrossStory ? "true" : "false")" @onclick="() => mode = ArrowMode.CrossStory">Між історіями</button>
-                    <button aria-pressed="@(mode == ArrowMode.All ? "true" : "false")" @onclick="() => mode = ArrowMode.All">Усі</button>
-                    <button aria-pressed="@(mode == ArrowMode.None ? "true" : "false")" @onclick="() => mode = ArrowMode.None">Без стрілок</button>
-                </div>
-                <label class="chk"><input type="checkbox" @bind="showSoft" /> Пунктирні (з тестовою заміною)</label>
-                <label class="chk">Ширина кроку <input type="range" min="48" max="140" step="4" @bind="colWidth" @bind:event="oninput" /></label>
-                @if (Doc?.Requirements is { Count: > 0 } reqs)
-                {
-                    <select @bind="requirement" @bind:after="OnRequirementChanged" aria-label="Підсвітити задачі вимоги">
-                        <option value="">Підсвітити вимогу…</option>
-                        @foreach (var r in reqs)
-                        {
-                            <option value="@r.Id">@r.Id · @r.Title</option>
-                        }
-                    </select>
-                }
-            </div>
-            <div class="legend">
-                <span><i class="sw bar"></i>задача</span>
-                <span><i class="sw up"></i>на що чекає вибрана</span>
-                <span><i class="sw down"></i>хто чекає на вибрану</span>
-                <span><i class="sw tech"></i>технічна робота</span>
-                <span><i class="ln"></i>не почати без неї</span>
-                <span><i class="ln soft"></i>почати можна з тестовою заміною</span>
-            </div>
-
             <Diagram Plan="Plan" Focus="@Focus" Highlight="Highlight" Mode="mode" ShowSoft="showSoft"
                      ColWidth="colWidth" OnSelect="Select" OnHover="h => hover = h" />
         }
+        else
+        {
+            <p class="mut empty">Відкрийте файл .taskgraph.yaml або .taskgraph.json.</p>
+        }
     </div>
-</section>
 
-@if (Plan is not null)
-{
-    <section class="band tight">
-        <div class="wrap">
+    @if (Plan is not null)
+    {
+        <aside class="side">
             <DetailPanel Plan="Plan" Document="Doc" Focus="@Focus" Requirement="@(string.IsNullOrEmpty(requirement) ? null : requirement)"
                          Highlight="Highlight" OnSelect="Select" />
-        </div>
-    </section>
-}
-
-<footer class="band tight mut small">
-    <div class="wrap">Формат taskgraph/1 · порядок обчислюється лише із залежностей: ні дат, ні тривалостей у файлі немає.</div>
-</footer>
+            <div class="legend">
+                <span><i class="sw up"></i>на що чекає</span>
+                <span><i class="sw down"></i>хто чекає</span>
+                <span><i class="ln"></i>не почати без неї</span>
+                <span><i class="ln soft"></i>можна з тестовою заміною</span>
+                <span><i class="sw tech"></i>технічна</span>
+            </div>
+            <p class="mut small foot">Формат taskgraph/1 · порядок обчислюється лише із залежностей: ні дат, ні тривалостей у файлі немає.</p>
+        </aside>
+    }
+</div>
+</div>
 
 @code {
     private LoadResult? Result;
@@ -121,7 +109,7 @@
     private bool editing;
     private ArrowMode mode = ArrowMode.CrossStory;
     private bool showSoft = true;
-    private double colWidth = 92;
+    private double colWidth = 80;
     private string? pinned, hover;
     private string requirement = "";
 
