@@ -48,6 +48,15 @@
                 <b>крок @t.Step</b> з @Plan.Steps · паралельно ще @(Plan.Width(t.Step) - 1)
             </p>
             @if (t.Source.DoneWhen is { } done) { <p class="body"><span class="mut">Готово, коли:</span> @done</p> }
+            @if (t.Source.Provides is { Count: > 0 } provides)
+            {
+                <p class="body"><span class="mut">Дає:</span>
+                    @foreach (var c in provides)
+                    {
+                        <code class="cap">@c</code><span class="mut small"> (@Plan.Consumers(c).Count) </span>
+                    }
+                </p>
+            }
             @if (t.Source.NeedsDecision is { } nd) { <p class="body decision"><b>Потрібне рішення:</b> @nd</p> }
             @if (s.Source.Requirements is { Count: > 0 } reqs) { <p class="meta">@string.Join(" · ", reqs)</p> }
         </div>
@@ -57,7 +66,7 @@
                 @if (into.Count == 0) { <span class="none">Нічого: можна починати одразу.</span> }
                 @foreach (var e in into)
                 {
-                    <button class="chip @(e.Soft ? "x" : "u")" title="@(e.Soft ? "можна почати з тестовою заміною" : "")" @onclick="() => OnSelect.InvokeAsync(e.From)">@e.From</button>
+                    <button class="chip @(e.Soft ? "x" : "u")" title="@(e.Soft ? "можна почати з тестовою заміною" : "")" @onclick="() => OnSelect.InvokeAsync(e.From)">@e.From<span class="caps">@string.Join(", ", e.Capabilities)</span></button>
                 }
             </div>
         </div>
@@ -67,7 +76,7 @@
                 @if (outOf.Count == 0) { <span class="none">Ніхто: кінцева задача.</span> }
                 @foreach (var e in outOf)
                 {
-                    <button class="chip @(e.Soft ? "x" : "d")" @onclick="() => OnSelect.InvokeAsync(e.To)">@e.To</button>
+                    <button class="chip @(e.Soft ? "x" : "d")" @onclick="() => OnSelect.InvokeAsync(e.To)">@e.To<span class="caps">@string.Join(", ", e.Capabilities)</span></button>
                 }
             </div>
         </div>

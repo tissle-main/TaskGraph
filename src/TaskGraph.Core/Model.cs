@@ -1,7 +1,8 @@
 namespace TaskGraph.Core;
 
 // The file format taskgraph/1 as plain DTOs. Field names map to snake_case (see TaskGraphJson).
-// Nothing here is computed and nothing has a date or a duration: order comes from dependencies only.
+// Nothing here is computed and nothing has a date or a duration. Order comes only from what tasks
+// provide and require: a task that requires a capability waits for the task that provides it.
 
 public sealed class TaskGraphDocument
 {
@@ -40,8 +41,13 @@ public sealed class Story
     public string? SoThat { get; set; }
     public string? Description { get; set; }
     public List<string>? Requirements { get; set; }
-    public List<string>? After { get; set; }
-    public List<string>? SoftAfter { get; set; }
+
+    /// <summary>Capabilities every task of the story needs.</summary>
+    public List<string>? Requires { get; set; }
+
+    /// <summary>Capabilities every task of the story can start without, using a test double.</summary>
+    public List<string>? SoftRequires { get; set; }
+
     public List<WorkTask>? Tasks { get; set; }
 
     public bool IsTechnical => Kind == KindTechnical;
@@ -54,8 +60,15 @@ public sealed class WorkTask
     public string? Title { get; set; }
     public string? Description { get; set; }
     public string? DoneWhen { get; set; }
-    public List<string>? After { get; set; }
-    public List<string>? SoftAfter { get; set; }
+
+    /// <summary>Capabilities this task makes available to others. Each capability has exactly one provider.</summary>
+    public List<string>? Provides { get; set; }
+
+    /// <summary>Capabilities this task cannot start without.</summary>
+    public List<string>? Requires { get; set; }
+
+    /// <summary>Capabilities this task can start without, using a test double; the final check needs the real one.</summary>
+    public List<string>? SoftRequires { get; set; }
     public string? NeedsDecision { get; set; }
     public string? Status { get; set; }
 }

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/tissle-main/TaskGraph/spec/taskgraph.schema.json",
   "title": "taskgraph/1",
-  "description": "User Stories, їхні задачі й залежності. Ні дат, ні тривалостей: порядок виконання обчислюється із залежностей.",
+  "description": "User Stories, їхні задачі й те, що задачі дають і чого потребують. Ні дат, ні тривалостей: порядок виконання обчислюється.",
   "type": "object",
   "required": [
     "format",
@@ -67,14 +67,6 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
     },
-    "refs": {
-      "description": "Ідентифікатори історій або задач.",
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/id"
-      },
-      "uniqueItems": true
-    },
     "story": {
       "type": "object",
       "required": [
@@ -114,13 +106,20 @@
           "type": "string"
         },
         "requirements": {
-          "$ref": "#/$defs/refs"
+          "description": "Ідентифікатори вимог, які реалізує історія.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
         },
-        "after": {
-          "$ref": "#/$defs/refs"
+        "requires": {
+          "$ref": "#/$defs/names",
+          "description": "Що потрібно всім задачам історії."
         },
-        "soft_after": {
-          "$ref": "#/$defs/refs"
+        "soft_requires": {
+          "$ref": "#/$defs/names",
+          "description": "Без чого всі задачі історії можуть почати з тестовою заміною."
         },
         "tasks": {
           "type": "array",
@@ -153,11 +152,17 @@
           "type": "string",
           "minLength": 1
         },
-        "after": {
-          "$ref": "#/$defs/refs"
+        "provides": {
+          "$ref": "#/$defs/names",
+          "description": "Що задача дає іншим. У кожної можливості рівно один постачальник."
         },
-        "soft_after": {
-          "$ref": "#/$defs/refs"
+        "requires": {
+          "$ref": "#/$defs/names",
+          "description": "Без чого задача не може початися."
+        },
+        "soft_requires": {
+          "$ref": "#/$defs/names",
+          "description": "Без чого задача може почати з тестовою заміною."
         },
         "needs_decision": {
           "description": "Рішення, якого немає у вимогах і яке треба ухвалити.",
@@ -172,6 +177,14 @@
           ]
         }
       }
+    },
+    "names": {
+      "description": "Назви можливостей (capabilities): окремий простір імен, латиниця, цифри, «.», «_», «-».",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "uniqueItems": true
     }
   }
 }
