@@ -20,12 +20,14 @@ code{font-size:13px;background:var(--panel);padding:1px 5px;border-radius:4px;ov
 .main{display:grid;grid-template-columns:minmax(0,1fr);min-height:0}
 .main.open{grid-template-columns:minmax(0,1fr) clamp(300px,27vw,400px)}
 .stage{overflow:auto;min-height:0}
-.side{position:relative;overflow:auto;min-height:0;border-left:1px solid var(--rule);background:var(--panel)}
+.side{position:relative;overflow:auto;scrollbar-width:none;min-height:0;border-left:1px solid var(--rule);background:var(--panel)}
 .close{position:sticky;top:0;float:right;font:inherit;font-size:24px;line-height:1;width:40px;height:40px;margin:6px 6px 0 0;border:0;border-radius:8px;background:transparent;color:var(--mut);cursor:pointer}
 .close:hover{color:var(--ink);background:var(--rule)}
 .empty{padding:24px 16px}
 .hint{margin-left:auto}
 .foot{padding:0 18px 16px;margin:0}
+@media(min-width:901px){html,body{height:100%;overflow:hidden}}
+.side::-webkit-scrollbar{display:none}
 @media(max-width:900px){
   .app{display:block;height:auto}
   .main{display:block}
@@ -44,7 +46,10 @@ code{font-size:13px;background:var(--panel);padding:1px 5px;border-radius:4px;ov
 .chk{display:inline-flex;gap:8px;align-items:center;font-size:14px;min-height:34px}
 .chk input[type=checkbox]{width:18px;height:18px;accent-color:var(--up)}
 select{font:inherit;font-size:14px;min-height:34px;max-width:260px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
-button:focus-visible,.close:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,.nd:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+button:focus-visible,.close:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+/* no frame around a clicked task; keyboard focus underlines its id */
+.nd:focus,.nd:focus-visible{outline:none}
+.nd:focus-visible .t-box{text-decoration:underline}
 
 .editor{display:grid;gap:8px;padding:12px 16px}
 .editor textarea{font:13px/1.5 ui-monospace,Consolas,monospace;min-height:320px;padding:12px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);resize:vertical}
@@ -61,6 +66,11 @@ button:focus-visible,.close:focus-visible,select:focus-visible,input:focus-visib
 .legend .ln{display:inline-block;width:26px;border-top:1.5px solid var(--mut);vertical-align:middle;margin-right:6px}
 .legend .ln.soft{border-top-style:dashed}
 
+.scroll{position:relative}
+.resize{position:absolute;top:0;bottom:0;width:9px;cursor:col-resize;z-index:2;touch-action:none}
+.resize::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:1px;background:var(--rule)}
+.resize:hover::after,.resize.drag::after,.resize:focus-visible::after{left:3px;width:3px;background:var(--up)}
+.resize:focus-visible{outline:none}
 .scroll svg.steps{position:sticky;top:0;z-index:1;background:var(--bg);box-shadow:0 1px 0 var(--rule)}
 .scroll svg{display:block;font-family:Literata,Georgia,serif}
 .grid{stroke:var(--rule)}
@@ -80,15 +90,15 @@ button:focus-visible,.close:focus-visible,select:focus-visible,input:focus-visib
 .nd.down .box{fill:var(--down)}.nd.down .t-box{fill:#fff}
 .nd.sel .box{fill:var(--sel)}.nd.sel .t-box{fill:var(--seltx)}
 
-.det{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;padding:16px 18px}
-.det h3{font-size:19px;font-weight:600;line-height:1.2;margin:0 0 6px}
+.det{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:14px 18px}
+.det h3{font-size:17px;font-weight:600;line-height:1.2;margin:0 0 6px}
 .det h4{font-size:13px;font-weight:400;color:var(--mut);margin:0 0 8px}
 .det .meta{font-size:14px;color:var(--mut);margin-bottom:8px}
 .det .meta b{color:var(--ink);font-weight:600}
 .det .body{font-size:15px;margin:0 0 8px}
 .det .decision{border-left:3px solid var(--warn);padding-left:10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{font:inherit;font-size:14px;border:0;border-radius:6px;padding:0 9px;min-height:32px;cursor:pointer;color:#fff}
+.chip{font:inherit;font-size:13px;border:0;border-radius:6px;padding:0 8px;min-height:28px;cursor:pointer;color:#fff}
 .chip.u{background:var(--up)}.chip.d{background:var(--down)}
 .chip.x{background:transparent;color:var(--ink);border:1px dashed var(--mut)}
 .none{font-size:14px;color:var(--mut)}
@@ -105,6 +115,5 @@ button:focus-visible,.close:focus-visible,select:focus-visible,input:focus-visib
 .sw.tech{background:var(--panel);border:1px solid var(--rule)}
 .det .story{font-size:15px;margin:0 0 10px;color:var(--mut)}
 .det .story b{color:var(--ink);font-weight:600}
-.chip .caps{display:block;font-size:12px;line-height:1.2;opacity:.85;padding-bottom:4px}
-.chip{padding-top:4px}
+.chip .caps{font-size:12px;opacity:.85;margin-left:6px}
 code.cap{font-size:13px;margin-right:2px}
