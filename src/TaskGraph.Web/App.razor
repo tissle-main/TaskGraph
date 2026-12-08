@@ -79,7 +79,7 @@
 
         @if (Plan is not null)
         {
-            <Diagram Plan="Plan" Focus="@(hover ?? Focus)" Highlight="@(hover is null ? Highlight : null)" Mode="mode" ShowSoft="showSoft"
+            <Diagram Plan="Plan" Blocked="Blocked" Focus="@(hover ?? Focus)" Highlight="@(hover is null ? Highlight : null)" Mode="mode" ShowSoft="showSoft"
                      OnSelect="Select" OnHover="h => hover = h" />
         }
         else
@@ -110,6 +110,7 @@
                 <span><i class="ln"></i>обов'язкова залежність</span>
                 <span><i class="ln soft"></i>можна з тестовою заміною</span>
                 <span><i class="sw tech"></i>технічна</span>
+            <span><i class="sw blocked"></i>чекає на рішення</span>
             </div>
         </aside>
     }
@@ -138,8 +139,13 @@
 
     private IReadOnlySet<string>? Highlight =>
         Plan is null || string.IsNullOrEmpty(requirement) ? null :
-        Plan.Stories.Where(s => s.Source.Requirements?.Contains(requirement) == true)
-                    .SelectMany(s => s.TaskIds).ToHashSet();
+        Plan.Tasks.Where(t => Plan.RequirementsOf(t.Id).Contains(requirement)).Select(t => t.Id).ToHashSet();
+
+    /// <summary>Tasks that wait for a decision nobody has made yet.</summary>
+    private IReadOnlySet<string> Blocked =>
+        Doc?.Decisions?.Where(d => d.IsOpen).Select(d => d.Id!).ToHashSet() is { Count: > 0 } open && Plan is not null
+            ? Plan.Tasks.Where(t => t.Source.Decisions?.Any(open.Contains) == true).Select(t => t.Id).ToHashSet()
+            : new HashSet<string>();
 
     private int WidestStep => Plan is null ? 0 : Enumerable.Range(1, Math.Max(1, Plan.Steps)).MaxBy(Plan.Width);
     private int WidestCount => Plan?.Width(WidestStep) ?? 0;

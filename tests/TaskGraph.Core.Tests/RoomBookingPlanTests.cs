@@ -85,6 +85,37 @@ public class RoomBookingPlanTests
     public void UpstreamOfB22()
     {
         Assert.Equal(new[] { "B-2.1", "T-01.1", "T-02.1", "T-02.2", "T-03.1" }, P.Upstream("B-2.2").Order().ToArray());
-        Assert.DoesNotContain("A-1.2", P.Upstream("B-2.2")); // soft only
+        Assert.DoesNotContain("A-1.2", P.Upstream("B-2.2")); // session is a soft need, and only of B-2.4
+    }
+
+    [Fact]
+    public void SessionIsASoftNeedOfTheTasksThatServeAUser()
+    {
+        var consumers = P.Edges.Where(e => e is { From: "A-1.2", Soft: true }).Select(e => e.To).Order().ToArray();
+        Assert.Equal(new[] { "B-1.1", "B-2.4", "B-3.1", "B-4.1", "B-5.1", "C-2.1", "E-3.3" }, consumers);
+    }
+
+    [Fact]
+    public void SharedChecksCoverCriteriaOfSeveralStories()
+    {
+        Assert.Equal(new[] { "F-1.2" }, P.CoveringTasks("US-08/AC-7").ToArray());
+        Assert.Equal(new[] { "B-4.2", "C-3.3" }, P.CoveringTasks("US-14/AC-1").Order().ToArray());
+        Assert.Equal(new[] { "B-2.4", "B-6.1", "B-6.2" }, P.CoveringTasks("US-08/AC-6").Order().ToArray());
+    }
+
+    [Fact]
+    public void OpenDecisionsAndWhoWaitsForThem()
+    {
+        var doc = TestData.RoomBooking().Document!;
+        Assert.Equal(5, doc.Decisions!.Count(d => d.IsOpen));
+        var waiting = doc.Stories!.SelectMany(s => s.Tasks!).Where(t => t.Decisions?.Contains("DEC-02") == true).Select(t => t.Id).Order().ToArray();
+        Assert.Equal(new[] { "B-6.1", "D-1.3" }, waiting);
+    }
+
+    [Fact]
+    public void TechnicalTasksCarryTheirOwnRequirements()
+    {
+        Assert.Equal(new[] { "NFR-007" }, P.RequirementsOf("F-1.2").ToArray());
+        Assert.Equal(new[] { "NFR-009" }, P.RequirementsOf("F-1.3").ToArray());
     }
 }

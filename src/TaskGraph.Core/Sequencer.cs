@@ -39,6 +39,18 @@ public sealed class Plan
     public IReadOnlyList<string> Consumers(string capability) =>
         Tasks.Where(t => Needs(t).Contains(capability)).Select(t => t.Id).ToList();
 
+    /// <summary>Tasks that cover an acceptance criterion, given as "US-08/AC-1".</summary>
+    public IReadOnlyList<string> CoveringTasks(string criterion) =>
+        Tasks.Where(t => (t.Source.Covers ?? []).Any(c => (c.Contains('/') ? c : $"{t.StoryId}/{c}") == criterion))
+             .Select(t => t.Id).ToList();
+
+    /// <summary>Requirements of a task: its story's ones and its own.</summary>
+    public IReadOnlyList<string> RequirementsOf(string taskId)
+    {
+        var t = Task(taskId);
+        return (Story(t.StoryId).Source.Requirements ?? []).Concat(t.Source.Requirements ?? []).Distinct().ToList();
+    }
+
     /// <summary>All tasks that must be done before <paramref name="taskId"/> (hard needs, transitively).</summary>
     public IReadOnlySet<string> Upstream(string taskId) => Walk(taskId, n => Predecessors[n]);
 
@@ -50,7 +62,7 @@ public sealed class Plan
     {
         var s = Story(t.StoryId).Source;
         return (t.Source.Requires ?? []).Concat(t.Source.SoftRequires ?? [])
-            .Concat(s.Requires ?? []).Concat(s.SoftRequires ?? []);
+            .Concat(s.Requires ?? []);
     }
 
     private static HashSet<string> Walk(string start, Func<string, IEnumerable<string>> next)
@@ -155,7 +167,6 @@ public static class Sequencer
             }
             var first = s.Tasks!.Select(t => t.Id!).MinBy(i => byId[i].Step)!;
             foreach (var c in s.Requires ?? []) Add(c, first, false, true);
-            foreach (var c in s.SoftRequires ?? []) Add(c, first, true, true);
         }
         return map.Select(kv => new DependencyEdge(kv.Key.From, kv.Key.To, kv.Value.Soft, kv.Value.ViaStory, kv.Value.Caps)).ToList();
     }

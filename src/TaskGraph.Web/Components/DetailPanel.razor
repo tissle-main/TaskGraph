@@ -5,6 +5,7 @@
     @if (Requirement is not null && Highlight is { Count: > 0 })
     {
         var stories = Plan.Stories.Where(s => s.TaskIds.Any(Highlight.Contains)).ToList();
+        var direct = Highlight.Where(id => Plan.Task(id).Source.Requirements?.Contains(Requirement) == true).ToList();
         var steps = Highlight.Select(id => Plan.Task(id).Step).ToList();
         var req = Document?.Requirements?.FirstOrDefault(r => r.Id == Requirement);
         <div>
@@ -13,6 +14,18 @@
             <p class="meta">Перегляду потребуватимуть <b>@Highlight.Count</b> задач в <b>@stories.Count</b> історіях, кроки <b>@steps.Min()–@steps.Max()</b>.</p>
             <p class="meta">Після зміни на цих задачах чекають ще <b>@Highlight.SelectMany(Plan.Downstream).Except(Highlight).Distinct().Count()</b> задач інших історій.</p>
         </div>
+        @if (direct.Count > 0)
+        {
+            <div>
+                <h4>Задачі, що посилаються на вимогу напряму</h4>
+                <div class="chips">
+                    @foreach (var id in direct)
+                    {
+                        <button class="chip u" @onclick="() => OnSelect.InvokeAsync(id)">@id</button>
+                    }
+                </div>
+            </div>
+        }
         <div>
             <h4>Історії</h4>
             <div class="chips">
@@ -25,7 +38,7 @@
     }
     else if (Requirement is not null)
     {
-        <p class="none">Жодна історія не посилається на @Requirement.</p>
+        <p class="none">Жодна історія чи задача не посилається на @Requirement.</p>
     }
     else if (Focus is not null)
     {
@@ -53,11 +66,40 @@
                     @foreach (var c in provides)
                     {
                         var n = Plan.Consumers(c).Count;
-                        <li><code class="cap">@c</code> <span class="mut small">— @(n == 0 ? "поки нікому не потрібна" : $"потрібна {n} {Svg.Plural(n, "задачі", "задачам", "задачам")}")</span></li>
+                        <li><code class="cap">@c</code> <span class="mut small">— @(n == 0 ? "поки нікому не потрібна" : $"потрібна {n} {Svg.Plural(n, "задачі", "задачам", "задачам")}")</span>
+                            @if (CapabilityText(c) is { } ct) { <span class="cap-text">@ct</span> }
+                        </li>
                     }
                 </ul>
             }
-            @if (t.Source.NeedsDecision is { } nd) { <p class="body decision"><b>Потрібне рішення:</b> @nd</p> }
+            @if (t.Source.Covers is { Count: > 0 } covers)
+            {
+                <p class="body gives-h"><span class="mut">Закриває критерії:</span></p>
+                <ul class="criteria">
+                    @foreach (var c in covers)
+                    {
+                        var key = c.Contains('/') ? c : $"{s.Id}/{c}";
+                        <li><b>@c</b> @CriterionText(key)</li>
+                    }
+                </ul>
+            }
+            @foreach (var x in (t.Source.Decisions ?? []).Select(DecisionOf).OfType<Decision>())
+            {
+                <div class="decision @(x.IsOpen ? "open" : "")">
+                    @if (x.IsOpen)
+                    {
+                        <p><b>Чекає на рішення @x.Id:</b> @x.Question</p>
+                        @if (x.Options is { Count: > 0 } opts) { <p class="mut small">Варіанти: @string.Join(" · ", opts)</p> }
+                        @if (x.Owner is { } owner) { <p class="mut small">Вирішує: @owner</p> }
+                        @if (x.Description is { } why) { <p class="mut small">@why</p> }
+                    }
+                    else
+                    {
+                        <p><b>Рішення @x.Id:</b> @x.Choice</p>
+                        <p class="mut small">@x.Question</p>
+                    }
+                </div>
+            }
         </div>
         <div>
             <h4>@(hardIn.Count == 0 ? "Нічого не потребує: можна починати одразу" : $"Потребує результатів {hardIn.Count} {Svg.Plural(hardIn.Count, "задачі", "задач", "задач")}")</h4>
@@ -111,16 +153,38 @@
             {
                 <p class="story">@StorySentence(s.Source)</p>
             }
-            @if (s.Source.Requirements is { Count: > 0 } reqs)
+            @if (s.Source.Acceptance is { Count: > 0 } acs)
             {
-                <h5>Вимоги історії:</h5>
-                <div class="chips">
-                    @foreach (var r in reqs)
+                <h5>Критерії приймання:</h5>
+                <ul class="criteria">
+                    @foreach (var ac in acs)
                     {
-                        <button class="chip r" title="@(RequirementTitle(r) is { } rt ? $"{rt}. Натисніть, щоб підсвітити на діаграмі" : "Підсвітити на діаграмі")"
-                                @onclick="() => OnRequirement.InvokeAsync(r)">@r</button>
+                        var by = Plan.CoveringTasks($"{s.Id}/{ac.Id}");
+                        <li class="@(by.Count == 0 ? "uncovered" : "")"><b>@ac.Id</b> @ac.Text
+                            <span class="by">
+                                @if (by.Count == 0) { <span>не закриває жодна задача</span> }
+                                @foreach (var id in by)
+                                {
+                                    <button class="link @(id == t.Id ? "here" : "")" @onclick="() => OnSelect.InvokeAsync(id)">@id</button>
+                                }
+                            </span>
+                        </li>
                     }
-                </div>
+                </ul>
+            }
+            @foreach (var (label, reqs) in new[] { ("Вимоги історії:", s.Source.Requirements), ("Вимоги задачі:", t.Source.Requirements) })
+            {
+                @if (reqs is { Count: > 0 })
+                {
+                    <h5>@label</h5>
+                    <div class="chips">
+                        @foreach (var r in reqs)
+                        {
+                            <button class="chip r" title="@(RequirementTitle(r) is { } rt ? $"{rt}. Натисніть, щоб підсвітити на діаграмі" : "Підсвітити на діаграмі")"
+                                    @onclick="() => OnRequirement.InvokeAsync(r)">@r</button>
+                        }
+                    </div>
+                }
             }
         </div>
     }
@@ -140,6 +204,17 @@
     [Parameter] public EventCallback<string> OnRequirement { get; set; }
 
     private string? RequirementTitle(string id) => Document?.Requirements?.FirstOrDefault(r => r.Id == id)?.Title;
+
+    private string? CapabilityText(string id) => Document?.Capabilities?.FirstOrDefault(c => c.Id == id)?.Description;
+
+    private Decision? DecisionOf(string id) => Document?.Decisions?.FirstOrDefault(d => d.Id == id);
+
+    /// <summary>Text of a criterion given as "US-08/AC-1".</summary>
+    private string? CriterionText(string key)
+    {
+        var (story, ac) = (key[..key.IndexOf('/')], key[(key.IndexOf('/') + 1)..]);
+        return Document?.Stories?.FirstOrDefault(x => x.Id == story)?.Acceptance?.FirstOrDefault(a => a.Id == ac)?.Text;
+    }
 
     /// <summary>"Користувач хоче переглянути…, щоб знайти…" — plain Ukrainian instead of the "As a… I want…" template.</summary>
     private static string StorySentence(Story story)

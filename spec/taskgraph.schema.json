@@ -31,7 +31,7 @@
       }
     },
     "requirements": {
-      "description": "Необов'язковий перелік вимог, на які посилаються історії.",
+      "description": "Необов'язковий перелік вимог, на які посилаються історії й задачі.",
       "type": "array",
       "items": {
         "type": "object",
@@ -49,6 +49,70 @@
             "minLength": 1
           },
           "source": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "description": "Необов'язковий перелік можливостей з описом. Якщо він є, кожна назва в provides, requires і soft_requires має бути в ньому.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "description"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Одне речення: що саме отримує той, хто потребує цю можливість."
+          }
+        }
+      }
+    },
+    "decisions": {
+      "description": "Рішення, яких немає у вимогах і які мають ухвалити люди. Задача посилається на рішення полем decisions.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "question"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Варіанти, з яких вибирають."
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Хто ухвалює рішення: роль або людина."
+          },
+          "decision": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Ухвалене рішення. Поки його немає, рішення відкрите."
+          },
+          "description": {
             "type": "string"
           }
         }
@@ -113,13 +177,30 @@
           },
           "uniqueItems": true
         },
+        "acceptance": {
+          "description": "Критерії приймання історії. Задачі вказують, які з них закривають (covers).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "text"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         "requires": {
           "$ref": "#/$defs/names",
           "description": "Що потрібно всім задачам історії."
-        },
-        "soft_requires": {
-          "$ref": "#/$defs/names",
-          "description": "Без чого всі задачі історії можуть почати з тестовою заміною."
         },
         "tasks": {
           "type": "array",
@@ -164,17 +245,30 @@
           "$ref": "#/$defs/names",
           "description": "Без чого задача може почати з тестовою заміною."
         },
-        "needs_decision": {
-          "description": "Рішення, якого немає у вимогах і яке треба ухвалити.",
-          "type": "string",
-          "minLength": 1
+        "covers": {
+          "description": "Критерії приймання, які закриває задача: AC-1 — своєї історії, US-08/AC-7 — іншої.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^([A-Za-z0-9][A-Za-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._-]*$"
+          },
+          "uniqueItems": true
         },
-        "status": {
-          "enum": [
-            "todo",
-            "in_progress",
-            "done"
-          ]
+        "requirements": {
+          "description": "Вимоги, які стосуються саме цієї задачі (на додачу до вимог її історії).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "decisions": {
+          "description": "Рішення, без яких задачу не завершити. Поки рішення відкрите, задача позначена як заблокована; на кроки це не впливає.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
         }
       }
     },
