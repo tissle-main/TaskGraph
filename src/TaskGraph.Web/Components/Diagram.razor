@@ -67,12 +67,12 @@
             }
         }
 
-        @* tasks *@
-        @foreach (var t in Plan.Tasks)
+        @* work items: a User Story (its own work) or a separate task *@
+        @foreach (var t in Plan.Items)
         {
             var b = Boxes[t.Id];
             var (cls, dim) = TaskClass(t);
-            <g class="nd @cls" opacity="@(dim ? "0.28" : "1")" tabindex="0" role="button" aria-label="@($"{t.Id} {t.Title}")"
+            <g class="nd @cls @(t.IsStory ? "nd-story" : "")" opacity="@(dim ? "0.28" : "1")" tabindex="0" role="button" aria-label="@($"{t.Id} {t.Title}")"
                @onclick="() => OnSelect.InvokeAsync(t.Id)" @onmouseover="() => OnHover.InvokeAsync(t.Id)"
                @onkeydown="e => Key(e, t.Id)">
                 <rect x="@Svg.N(b.X)" y="@Svg.N(b.Y - 3)" width="@Svg.N(b.W)" height="@Svg.N(b.H + 6)" fill="transparent" />
@@ -95,7 +95,7 @@
     [Parameter] public bool ShowSoft { get; set; } = true;
     [Parameter] public EventCallback<string> OnSelect { get; set; }
 
-    /// <summary>Tasks waiting for an open decision: marked, but their step does not change.</summary>
+    /// <summary>Work waiting for an open decision: marked, but their step does not change.</summary>
     [Parameter] public IReadOnlySet<string> Blocked { get; set; } = new HashSet<string>();
     [Parameter] public EventCallback<string?> OnHover { get; set; }
 
@@ -118,7 +118,7 @@
     protected override void OnParametersSet()
     {
         if (measured != Plan)
-            ColWidth = ColumnFor(Plan.Tasks.Max(t => t.Id.Length) * 8.2); // rough guess until the browser measures
+            ColWidth = ColumnFor(Plan.Items.Max(t => t.Id.Length) * 8.2); // rough guess until the browser measures
         Layout();
     }
 
@@ -132,7 +132,7 @@
         foreach (var story in Plan.Stories)
         {
             // Tasks of one story at one step stack vertically.
-            var byStep = story.TaskIds.Select(Plan.Task).GroupBy(t => t.Step).ToList();
+            var byStep = story.ItemIds.Select(Plan.Item).GroupBy(t => t.Step).ToList();
             var depth = byStep.Max(g => g.Count());
             var h = Math.Max(MinRow, RowPad * 2 + depth * BoxH + (depth - 1) * Gap);
             Rows[story.Id] = (y, h);
@@ -152,7 +152,7 @@
 
     private bool Active => Focus is not null || Highlight is not null;
 
-    private (string Cls, bool Dim) TaskClass(PlannedTask t)
+    private (string Cls, bool Dim) TaskClass(PlannedItem t)
     {
         if (Focus is not null)
         {
@@ -169,19 +169,17 @@
     private Curve? EdgeCurve(DependencyEdge e, out string cls)
     {
         cls = "ed";
-        var a = Plan.Task(e.From);
-        var b = Plan.Task(e.To);
+        var a = Plan.Item(e.From);
+        var b = Plan.Item(e.To);
         var upE = !e.Soft && (e.To == Focus || _up.Contains(e.To)) && _up.Contains(e.From);
         var downE = !e.Soft && (e.From == Focus || _down.Contains(e.From)) && _down.Contains(e.To);
         var softE = e.Soft && Focus is not null && (e.From == Focus || e.To == Focus);
-        // A story-level arrow stands for many dependencies: in a chain, draw it only where it touches the selected task.
-        var inChain = Focus is not null && (upE || downE || softE) && (!e.ViaStory || e.From == Focus || e.To == Focus);
+        var inChain = Focus is not null && (upE || downE || softE);
         var cross = a.StoryId != b.StoryId;
 
         if (!inChain)
         {
-            // One story-level arrow stands for a whole group of dependencies: shown in "all" mode or in a chain.
-            if (Mode == ArrowMode.None || (Mode == ArrowMode.CrossStory && (!cross || e.ViaStory)) || (e.Soft && !ShowSoft)) return null;
+            if (Mode == ArrowMode.None || (Mode == ArrowMode.CrossStory && !cross) || (e.Soft && !ShowSoft)) return null;
             cls = Active ? "ed ed-faint" : "ed";
         }
         else
@@ -257,7 +255,7 @@
         if (measured != Plan || firstRender)
         {
             measured = Plan;
-            var width = await JS.InvokeAsync<double>("taskGraph.textWidth", Plan.Tasks.Select(t => t.Id).ToArray(), BoxFont);
+            var width = await JS.InvokeAsync<double>("taskGraph.textWidth", Plan.Items.Select(t => t.Id).ToArray(), BoxFont);
             if (width > 0) ColWidth = ColumnFor(width);
             Layout();
             StateHasChanged();

@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace TaskGraph.Core;
 
 /// <summary>
-/// Structural rules of taskgraph/1: capabilities, acceptance criteria, decisions, requirements (spec: "Перевірка").
+/// Structural rules of taskgraph/1: work items (stories and tasks), capabilities, criteria, decisions, requirements (spec: "Перевірка").
 /// Cycles are found by <see cref="Sequencer"/>.
 /// </summary>
 public static partial class Validator
@@ -52,7 +52,6 @@ public static partial class Validator
                 else if (story.Id is not null) criteria[$"{story.Id}/{ac.Id}"] = path;
             }
         }
-        var covered = new HashSet<string>();
         var usedDecisions = new HashSet<string>();
 
         // Stories and tasks share one id space.
@@ -63,8 +62,8 @@ public static partial class Validator
             if (!items.TryAdd(id!, path)) d.Error("duplicate-id", $"Ідентифікатор {id} уже використано ({items[id!]}).", path);
         }
 
-        // Capabilities have their own namespace: name -> (provider task id, path).
-        var providers = new Dictionary<string, (string Task, string Path)>();
+        // Capabilities have their own namespace: name -> (provider item id, path).
+        var providers = new Dictionary<string, (string Item, string Path)>();
         var needs = new List<(string Capability, string? Owner, string Path)>();
 
         void CheckList(List<string>? list, string path)
@@ -83,6 +82,44 @@ public static partial class Validator
                 if (IdPattern().IsMatch(c)) needs.Add((c, owner, path));
         }
 
+        // What a User Story and a separate task share: capabilities, criteria, requirements, decisions.
+        void CheckWork(WorkItem item, Story story, string path)
+        {
+            var isStory = item is Story;
+            CheckRequirements(item.Requirements, path + ".requirements");
+
+            if (item.Covers is { } covers && covers.Count != covers.Distinct().Count()) d.Error("duplicate-ref", "Критерії повторюються.", path + ".covers");
+            foreach (var c in item.Covers ?? [])
+            {
+                var key = c.Contains('/') ? c : $"{story.Id}/{c}";
+                if (isStory && key.StartsWith(story.Id + "/", StringComparison.Ordinal))
+                    d.Error("own-acceptance", $"Історія {story.Id} і так закриває свої критерії; у covers історії — лише критерії інших історій.", path + ".covers");
+                else if (!criteria.ContainsKey(key))
+                    d.Error("unknown-acceptance", c.Contains('/')
+                        ? $"Критерію {c} немає: перевірте історію і номер."
+                        : $"В історії {story.Id} немає критерію {c}. Критерій іншої історії пишеться як US-08/AC-1.", path + ".covers");
+            }
+
+            if (item.Decisions is { } ds && ds.Count != ds.Distinct().Count()) d.Error("duplicate-ref", "Рішення повторюються.", path + ".decisions");
+            foreach (var x in item.Decisions ?? [])
+            {
+                usedDecisions.Add(x);
+                if (!decisions.Contains(x)) d.Error("unknown-decision", $"Рішення {x} не оголошено в decisions.", path + ".decisions");
+            }
+
+            CheckList(item.Provides, path + ".provides");
+            foreach (var c in item.Provides ?? [])
+            {
+                if (!IdPattern().IsMatch(c)) continue;
+                if (providers.TryGetValue(c, out var other))
+                    d.Error("duplicate-provider", $"«{c}» уже дає {other.Item}: у кожної можливості один постачальник.", path + ".provides");
+                else if (item.Id is not null) providers[c] = (item.Id, path);
+            }
+            Collect(item.Requires, item.Id, path + ".requires");
+            Collect(item.SoftRequires, item.Id, path + ".soft_requires");
+            WarnOverlap(item.Requires, item.SoftRequires, path, d);
+        }
+
         if (doc.Stories is not { Count: > 0 }) d.Error("required", "Потрібна щонайменше одна історія.", "stories");
         foreach (var (story, i) in (doc.Stories ?? []).Select((s, i) => (s, i)))
         {
@@ -91,45 +128,34 @@ public static partial class Validator
             if (string.IsNullOrWhiteSpace(story.Title)) d.Error("required", "Потрібна назва (title).", path + ".title");
             if (story.Kind is { } k && !Kinds.Contains(k))
                 d.Error("bad-kind", $"Невідомий вид «{k}»: дозволено story, technical.", path + ".kind");
-            if (story.Tasks is not { Count: > 0 }) d.Error("required", "Історія має містити щонайменше одну задачу.", path + ".tasks");
-            CheckRequirements(story.Requirements, path + ".requirements");
-            Collect(story.Requires, null, path + ".requires");
+            foreach (var (st, j) in (story.Steps ?? []).Select((x, j) => (x, j)))
+                if (string.IsNullOrWhiteSpace(st)) d.Error("required", "Порожній крок.", $"{path}.steps[{j}]");
+
+            if (story.IsTechnical)
+            {
+                // A technical group only holds tasks: the work, its needs and its checks live in them.
+                if (story.Tasks is not { Count: > 0 }) d.Error("required", "Технічна група має містити щонайменше одну задачу.", path + ".tasks");
+                foreach (var (field, set) in new (string, bool)[]
+                {
+                    ("as", story.As is not null), ("want", story.Want is not null), ("so_that", story.SoThat is not null),
+                    ("acceptance", story.Acceptance is not null), ("steps", story.Steps is not null),
+                    ("provides", story.Provides is not null), ("requires", story.Requires is not null),
+                    ("soft_requires", story.SoftRequires is not null), ("covers", story.Covers is not null),
+                    ("decisions", story.Decisions is not null),
+                })
+                    if (set) d.Error("group-field", $"Технічна група лише тримає задачі: поле {field} належить задачі.", $"{path}.{field}");
+                CheckRequirements(story.Requirements, path + ".requirements");
+            }
+            else CheckWork(story, story, path);
 
             foreach (var (task, j) in (story.Tasks ?? []).Select((t, j) => (t, j)))
             {
                 var tp = $"{path}.tasks[{j}]";
                 Register(task.Id, tp);
                 if (string.IsNullOrWhiteSpace(task.Title)) d.Error("required", "Потрібна назва (title).", tp + ".title");
-                CheckRequirements(task.Requirements, tp + ".requirements");
-
-                if (task.Covers is { } covers && covers.Count != covers.Distinct().Count()) d.Error("duplicate-ref", "Критерії повторюються.", tp + ".covers");
-                foreach (var c in task.Covers ?? [])
-                {
-                    var key = c.Contains('/') ? c : $"{story.Id}/{c}";
-                    if (criteria.ContainsKey(key)) covered.Add(key);
-                    else d.Error("unknown-acceptance", c.Contains('/')
-                        ? $"Критерію {c} немає: перевірте історію і номер."
-                        : $"В історії {story.Id} немає критерію {c}. Критерій іншої історії пишеться як US-08/AC-1.", tp + ".covers");
-                }
-
-                if (task.Decisions is { } ds && ds.Count != ds.Distinct().Count()) d.Error("duplicate-ref", "Рішення повторюються.", tp + ".decisions");
-                foreach (var x in task.Decisions ?? [])
-                {
-                    usedDecisions.Add(x);
-                    if (!decisions.Contains(x)) d.Error("unknown-decision", $"Рішення {x} не оголошено в decisions.", tp + ".decisions");
-                }
-
-                CheckList(task.Provides, tp + ".provides");
-                foreach (var c in task.Provides ?? [])
-                {
-                    if (!IdPattern().IsMatch(c)) continue;
-                    if (providers.TryGetValue(c, out var other))
-                        d.Error("duplicate-provider", $"«{c}» уже дає задача {other.Task}: у кожної можливості один постачальник.", tp + ".provides");
-                    else if (task.Id is not null) providers[c] = (task.Id, tp);
-                }
-                Collect(task.Requires, task.Id, tp + ".requires");
-                Collect(task.SoftRequires, task.Id, tp + ".soft_requires");
-                WarnOverlap(task.Requires, task.SoftRequires, tp, d);
+                if (string.IsNullOrWhiteSpace(task.DoneWhen))
+                    d.Warning("no-done-when", $"У задачі {task.Id} немає done_when: критеріїв приймання вона не має, тож готовність треба описати.", tp);
+                CheckWork(task, story, tp);
             }
         }
 
@@ -137,8 +163,8 @@ public static partial class Validator
         foreach (var (c, owner, path) in needs)
         {
             used.Add(c);
-            if (!providers.TryGetValue(c, out var p)) d.Error("no-provider", $"Жодна задача не дає «{c}».", path);
-            else if (p.Task == owner) d.Error("self-ref", $"Задача потребує «{c}», яку дає сама.", path);
+            if (!providers.TryGetValue(c, out var p)) d.Error("no-provider", $"Ніхто не дає «{c}».", path);
+            else if (p.Item == owner) d.Error("self-ref", $"{owner} потребує «{c}», яку дає сам(а).", path);
         }
         foreach (var (c, p) in providers)
             if (!used.Contains(c)) d.Warning("unused-provide", $"«{c}» ніхто не потребує.", p.Path + ".provides");
@@ -152,12 +178,9 @@ public static partial class Validator
                     d.Warning("unused-capability", $"«{id}» ніхто не дає й не потребує.", $"capabilities[{i}]");
         }
 
-        foreach (var (key, path) in criteria)
-            if (!covered.Contains(key)) d.Warning("uncovered-acceptance", $"Критерій {key} не закриває жодна задача.", path);
-
         foreach (var (x, i) in (doc.Decisions ?? []).Select((x, i) => (x, i)))
             if (x.Id is { } id && !usedDecisions.Contains(id))
-                d.Warning("unused-decision", $"На рішення {id} не посилається жодна задача.", $"decisions[{i}]");
+                d.Warning("unused-decision", $"На рішення {id} не посилається жодна історія чи задача.", $"decisions[{i}]");
     }
 
     /// <summary>Checks a top-level list with ids and a required text field; returns the declared ids.</summary>

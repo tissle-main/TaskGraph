@@ -118,6 +118,14 @@
         }
       }
     },
+    "definition_of_done": {
+      "description": "Definition of Done, спільний для всіх історій: історія готова, коли виконано її критерії приймання і ці умови.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "stories": {
       "type": "array",
       "minItems": 1,
@@ -135,8 +143,7 @@
       "type": "object",
       "required": [
         "id",
-        "title",
-        "tasks"
+        "title"
       ],
       "additionalProperties": false,
       "properties": {
@@ -153,6 +160,11 @@
             "story",
             "technical"
           ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Власник: вирішує, що означає історія і що вона дає іншим; погоджує зміни."
         },
         "as": {
           "type": "string",
@@ -178,7 +190,7 @@
           "uniqueItems": true
         },
         "acceptance": {
-          "description": "Критерії приймання історії. Задачі вказують, які з них закривають (covers).",
+          "description": "Критерії приймання. Історія закриває їх сама; окрема задача може взяти частину (covers).",
           "type": "array",
           "items": {
             "type": "object",
@@ -200,14 +212,121 @@
         },
         "requires": {
           "$ref": "#/$defs/names",
-          "description": "Що потрібно всім задачам історії."
+          "description": "Без чого історія не може початися."
+        },
+        "soft_requires": {
+          "$ref": "#/$defs/names",
+          "description": "Без чого історія може почати з тестовою заміною."
+        },
+        "provides": {
+          "$ref": "#/$defs/names",
+          "description": "Що історія дає іншим."
+        },
+        "covers": {
+          "description": "Критерії інших історій, які закриває ця історія: US-11/AC-6.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$"
+          },
+          "uniqueItems": true
+        },
+        "decisions": {
+          "description": "Рішення, без яких історію не завершити.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "steps": {
+          "description": "План реалізації: що зробити, без назв класів і методів. Пише виконавець, кроки можуть змінюватися.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "tasks": {
           "type": "array",
-          "minItems": 1,
           "items": {
             "$ref": "#/$defs/task"
+          },
+          "description": "Окремі задачі: частина, потрібна іншим раніше; частина, яку робить інша людина; технічна робота."
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "technical"
           }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "tasks"
+        ],
+        "properties": {
+          "tasks": {
+            "minItems": 1
+          }
+        },
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "as"
+              ]
+            },
+            {
+              "required": [
+                "want"
+              ]
+            },
+            {
+              "required": [
+                "so_that"
+              ]
+            },
+            {
+              "required": [
+                "acceptance"
+              ]
+            },
+            {
+              "required": [
+                "steps"
+              ]
+            },
+            {
+              "required": [
+                "provides"
+              ]
+            },
+            {
+              "required": [
+                "requires"
+              ]
+            },
+            {
+              "required": [
+                "soft_requires"
+              ]
+            },
+            {
+              "required": [
+                "covers"
+              ]
+            },
+            {
+              "required": [
+                "decisions"
+              ]
+            }
+          ]
         }
       }
     },
@@ -231,7 +350,8 @@
         },
         "done_when": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Умова готовності окремої задачі: критеріїв приймання вона не має."
         },
         "provides": {
           "$ref": "#/$defs/names",
