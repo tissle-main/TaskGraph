@@ -113,6 +113,7 @@ public sealed class Decision
     public string? Choice { get; set; }
     public string? Description { get; set; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool IsOpen => string.IsNullOrWhiteSpace(Choice);
 }
 
@@ -175,6 +176,7 @@ public sealed class Story : WorkItem
     /// <summary>Separate tasks: parts other stories need earlier, parts done by other people, or technical work.</summary>
     public List<WorkTask>? Tasks { get; set; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool IsTechnical => Kind == KindTechnical;
 }
 

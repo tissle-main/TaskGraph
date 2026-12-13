@@ -8,9 +8,15 @@
 <div class="app" @onkeydown="Key">
 <header class="bar">
     <h1>@(Doc?.Project?.Name ?? "TaskGraph")</h1>
+    <nav class="seg tabs" aria-label="Вкладки">
+        @foreach (var t in new[] { View.PlanTab, View.LinksTab, View.EditorTab })
+        {
+            <button aria-pressed="@(tab == t ? "true" : "false")" @onclick="() => Go(Current with { Tab = t })">@View.TabName(t)</button>
+        }
+    </nav>
     @if (Plan is not null)
     {
-        <div class="figs" title="Історії — рядки, кроки виконання — колонки. Задачі в одній колонці можна робити паралельно.">
+        <div class="figs" title="Історії — рядки, кроки виконання — колонки. Роботу в одній колонці можна робити паралельно.">
             <span class="last"><b>@Plan.Steps</b> @Svg.Plural(Plan.Steps, "крок", "кроки", "кроків")</span>
             <span><b>@WidestCount</b> паралельно на кроці @WidestStep</span>
             <span><b>@StoryCount</b> @Svg.Plural(StoryCount, "історія", "історії", "історій"), <b>@TaskCount</b> @Svg.Plural(TaskCount, "окрема задача", "окремі задачі", "окремих задач")</span>
@@ -23,11 +29,19 @@
             <InputFile OnChange="OpenFile" accept=".yaml,.yml,.json" class="hidden-input" />
         </label>
         <button class="btn ghost" @onclick="LoadSample">Приклад</button>
-        <button class="btn ghost" aria-pressed="@(editing ? "true" : "false")" @onclick="() => editing = !editing">Текст</button>
     </div>
 </header>
 
-@if (Plan is not null)
+@if (restored)
+{
+    <div class="bar notice">
+        <span>Відкрито чернетку, збережену в цьому браузері.</span>
+        <button class="btn ghost" @onclick="LoadSample">Почати з прикладу</button>
+        <button class="close" @onclick="() => restored = false" aria-label="Сховати">×</button>
+    </div>
+}
+
+@if (tab == View.PlanTab && Plan is not null)
 {
     <div class="bar ctl">
         <div class="seg" role="group" aria-label="Які лінії показувати">
@@ -38,7 +52,7 @@
         <label class="chk"><input type="checkbox" @bind="showSoft" /> Пунктирні</label>
         @if (Doc?.Requirements is { Count: > 0 } reqs)
         {
-            <select value="@requirement" @onchange="e => Go(new View(null, e.Value as string is { Length: > 0 } r ? r : null))" aria-label="Вибрати вимогу">
+            <select value="@requirement" @onchange="e => Go(new View(null, e.Value as string is { Length: > 0 } r ? r : null, tab))" aria-label="Вибрати вимогу">
                 <option value="">Вимога…</option>
                 @foreach (var group in reqs.GroupBy(r => r.Kind))
                 {
@@ -58,44 +72,60 @@
     </div>
 }
 
-<div class="main @(SideOpen ? "open" : "")">
-    <div class="stage">
-        @if (editing)
+<div class="main @(SideOpen && tab != View.EditorTab ? "open" : "")">
+    <div class="stage @(tab == View.EditorTab ? "stage-editor" : "")">
+        @if (tab == View.EditorTab)
         {
-            <div class="editor">
-                <textarea @bind="text" @bind:event="oninput" spellcheck="false" aria-label="Текст файлу"></textarea>
-                <button class="btn" @onclick="Apply">Перерахувати</button>
-            </div>
-        }
-
-        @if (Result is not null && Result.Diagnostics.Items.Count > 0)
-        {
-            <ul class="diag">
-                @foreach (var d in Result.Diagnostics.Items)
-                {
-                    <li class="@(d.Severity == Severity.Error ? "err" : "warn")">
-                        <b>@(d.Severity == Severity.Error ? "Помилка" : "Попередження")</b>
-                        @if (d.Path is not null) { <code>@d.Path</code> }
-                        @d.Message
-                    </li>
-                }
-            </ul>
-        }
-
-        @if (Plan is not null)
-        {
-            <Diagram Plan="Plan" Blocked="Blocked" Focus="@(hover ?? Focus)" Highlight="@(hover is null ? Highlight : null)" Mode="mode" ShowSoft="showSoft"
-                     OnSelect="Select" OnHover="h => hover = h" />
+            @if (doc is not null)
+            {
+                <Editor Doc="doc" Yaml="@text" Diagnostics="Result?.Diagnostics.Items" Selected="@EditorKey"
+                        CanUndo="undo.Count > 0" OnSelect="SelectKey" OnChanged="Changed" OnUndo="Undo" OnApplyYaml="ApplyYaml" />
+            }
+            else
+            {
+                <Editor Doc="new TaskGraphDocument()" Yaml="@text" Diagnostics="Result?.Diagnostics.Items" Selected="@null"
+                        CanUndo="undo.Count > 0" OnSelect="SelectKey" OnChanged="Changed" OnUndo="Undo" OnApplyYaml="ApplyYaml" />
+            }
         }
         else
         {
-            <p class="mut empty">Відкрийте файл .taskgraph.yaml або .taskgraph.json.</p>
+            @if (Result is not null && Result.Diagnostics.Items.Count > 0)
+            {
+                <ul class="diag">
+                    @foreach (var d in Result.Diagnostics.Items)
+                    {
+                        <li class="@(d.Severity == Severity.Error ? "err" : "warn")">
+                            <b>@(d.Severity == Severity.Error ? "Помилка" : "Попередження")</b>
+                            @if (d.Path is not null) { <code>@d.Path</code> }
+                            @d.Message
+                        </li>
+                    }
+                </ul>
+            }
+
+            @if (tab == View.LinksTab && Doc is not null)
+            {
+                <LinksGraph Document="Doc" Focus="@GraphKey" OnFocus="SelectKey" />
+            }
+            else if (Plan is not null)
+            {
+                <Diagram Plan="Plan" Blocked="Blocked" Focus="@(hover ?? Focus)" Highlight="@(hover is null ? Highlight : null)" Mode="mode" ShowSoft="showSoft"
+                         OnSelect="Select" OnHover="h => hover = h" />
+            }
+            else if (doc is null)
+            {
+                <p class="mut empty">Відкрийте файл .taskgraph.yaml або .taskgraph.json.</p>
+            }
+            else
+            {
+                <p class="mut empty">Поки у файлі є помилки, план не будується. Виправте їх у редакторі.</p>
+            }
         }
     </div>
 
-    @if (Plan is not null && SideOpen)
+    @if (Plan is not null && SideOpen && tab != View.EditorTab)
     {
-        <aside class="side" aria-label="Опис задачі">
+        <aside class="side" aria-label="Опис">
             <div class="side-nav">
                 @if (trail.Previous is { } back)
                 {
@@ -105,44 +135,56 @@
                 {
                     <button class="nav" @onclick="Forward" title="Вперед (Alt+→)">@fwd.Describe() →</button>
                 }
+                <button class="nav" @onclick="() => Go(Current with { Tab = View.EditorTab })" title="Відкрити в редакторі">Редагувати</button>
                 <button class="close" @onclick="Close" title="Закрити (Esc)" aria-label="Закрити панель">×</button>
             </div>
             <DetailPanel Plan="Plan" Document="Doc" Focus="@Focus" Requirement="@(string.IsNullOrEmpty(requirement) ? null : requirement)"
-                         Highlight="Highlight" OnSelect="Select" OnRequirement="r => Go(new View(null, r))" />
-            <div class="legend">
-                <span><i class="sw up"></i>на що чекає</span>
-                <span><i class="sw down"></i>хто чекає</span>
-                <span><i class="ln"></i>обов'язкова залежність</span>
-                <span><i class="ln soft"></i>можна з тестовою заміною</span>
-                <span><i class="sw story"></i>історія</span>
-            <span><i class="sw task"></i>окрема задача</span>
-            <span><i class="sw tech"></i>технічна група</span>
-            <span><i class="sw blocked"></i>чекає на рішення</span>
-            </div>
+                         Highlight="Highlight" OnSelect="Select" OnRequirement="r => Go(new View(null, r, tab))" />
+            @if (tab == View.PlanTab)
+            {
+                <div class="legend">
+                    <span><i class="sw up"></i>на що чекає</span>
+                    <span><i class="sw down"></i>хто чекає</span>
+                    <span><i class="ln"></i>обов'язкова залежність</span>
+                    <span><i class="ln soft"></i>можна з тестовою заміною</span>
+                    <span><i class="sw story"></i>історія</span>
+                    <span><i class="sw task"></i>окрема задача</span>
+                    <span><i class="sw tech"></i>технічна група</span>
+                    <span><i class="sw blocked"></i>чекає на рішення</span>
+                </div>
+            }
         </aside>
     }
 </div>
 </div>
 
 @code {
+    // The document being edited is the source; Result is it checked and planned after every change.
+    private TaskGraphDocument? doc;
     private LoadResult? Result;
-    private TaskGraphDocument? Doc => Result?.Document;
+    private TaskGraphDocument? Doc => Result?.Document ?? doc;
     private Plan? Plan => Result?.Plan;
     private string? FileName;
     private string text = "";
-    private bool editing;
+    private readonly Stack<string> undo = new();
+    private bool restored;
     private ArrowMode mode = ArrowMode.CrossStory;
     private bool showSoft = true;
-    private string? pinned, hover;
+    private string? pinned, hover, node;
     private string requirement = "";
+    private string tab = View.PlanTab;
     private readonly Trail trail = new();
     private bool navigating;
 
     // Hover only previews a chain on the diagram; the side panel follows clicks.
     private string? Focus => string.IsNullOrEmpty(requirement) ? pinned : null;
 
-    // The side panel opens when a task is clicked or a requirement is chosen.
+    // The side panel opens when a story or task is clicked or a requirement is chosen.
     private bool SideOpen => Focus is not null || !string.IsNullOrEmpty(requirement);
+
+    /// <summary>The selected object as "item:US-08", "req:REQ-016", "cap:session", "dec:DEC-01" or "project".</summary>
+    private string? GraphKey => Focus is { } f ? $"item:{f}" : !string.IsNullOrEmpty(requirement) ? $"req:{requirement}" : node;
+    private string? EditorKey => GraphKey;
 
     private IReadOnlySet<string>? Highlight =>
         Plan is null || string.IsNullOrEmpty(requirement) ? null :
@@ -161,13 +203,29 @@
 
     protected override void OnInitialized()
     {
-        Show(Sample(), SampleName, keepUrl: true);
-        // A link can open a task or a requirement directly: ?task=B-3.1 or ?req=REQ-010.
+        Show(Sample(), SampleName, keepUrl: true, save: false);
+        // A link can open a tab, a task or a requirement directly: ?tab=links&task=B-3.1 or ?req=REQ-010.
         var view = ViewFromUri(Nav.Uri);
         ShowView(view);
         trail.Reset(view);
         Nav.LocationChanged += OnLocationChanged;
     }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        // The draft kept in this browser wins over the sample: it is what the user was editing.
+        var draft = await JS.InvokeAsync<Draft?>("taskGraph.loadDraft");
+        if (draft is { Text.Length: > 0 } && draft.Text != text)
+        {
+            Show(draft.Text, string.IsNullOrEmpty(draft.Name) ? null : draft.Name, keepUrl: true, save: false);
+            ShowView(ViewFromUri(Nav.Uri));
+            restored = true;
+            StateHasChanged();
+        }
+    }
+
+    private sealed record Draft(string Text, string? Name);
 
     private const string SampleName = "roombooking.taskgraph.yaml";
 
@@ -178,14 +236,21 @@
         return r.ReadToEnd();
     }
 
-    private void LoadSample() => Show(Sample(), SampleName);
+    private void LoadSample()
+    {
+        restored = false;
+        Remember();
+        Show(Sample(), SampleName);
+    }
 
     private async Task OpenFile(InputFileChangeEventArgs e)
     {
         try
         {
             using var r = new StreamReader(e.File.OpenReadStream(maxAllowedSize: 4 * 1024 * 1024));
-            Show(await r.ReadToEndAsync(), e.File.Name);
+            var content = await r.ReadToEndAsync();
+            Remember();
+            Show(content, e.File.Name);
         }
         catch (IOException ex)
         {
@@ -195,37 +260,82 @@
         }
     }
 
-    private void Apply() => Show(text, FileName);
-
-    private void Show(string content, string? name, bool keepUrl = false)
+    /// <summary>Replaces the document with a text: a file, the sample, the draft or the YAML panel of the editor.</summary>
+    private void Show(string content, string? name, bool keepUrl = false, bool save = true)
     {
         text = content;
         FileName = name;
         Result = TaskGraphYaml.Load(content, name);
+        doc = Result.Document;
         requirement = "";
         pinned = null;
         hover = null;
-        trail.Reset(View.None);
-        // A new file starts a new path; the old task ids mean nothing in it.
-        if (!keepUrl && Nav.Uri != Nav.BaseUri) Nav.NavigateTo(Nav.BaseUri, replace: true);
+        node = null;
+        trail.Reset(View.None with { Tab = tab });
+        if (save) _ = JS.InvokeVoidAsync("taskGraph.saveDraft", content, name ?? "");
+        // A new file starts a new path; the old ids mean nothing in it.
+        if (!keepUrl) Go(new View(null, null, tab), replace: true);
     }
 
-    /// <summary>Click on a task opens its panel; a second click on the same task closes it.</summary>
-    private void Select(string id) =>
-        Go(pinned == id && string.IsNullOrEmpty(requirement) ? View.None : new View(id, null));
-
-    private void Close() => Go(View.None);
-
-    /// <summary>Every move between tasks and requirements is a browser history entry, so Back returns along the path.</summary>
-    private void Go(View view)
+    /// <summary>The editor changed the document: check and plan it again, rewrite the text, keep the draft.</summary>
+    private void Changed()
     {
-        if (view == Current) return;
-        navigating = true;
+        if (doc is null) return;
+        Remember();
+        Result = TaskGraphLoader.FromJson(TaskGraphJson.Write(doc));
+        text = TaskGraphYamlWriter.Write(doc);
+        _ = JS.InvokeVoidAsync("taskGraph.saveDraft", text, FileName ?? "");
+    }
+
+    private void Remember()
+    {
+        if (undo.Count == 0 || undo.Peek() != text) undo.Push(text);
+    }
+
+    private void Undo()
+    {
+        if (undo.Count == 0) return;
+        var previous = undo.Pop();
+        var view = Current;
+        Show(previous, FileName, keepUrl: true);
+        ShowView(view);
+    }
+
+    private void ApplyYaml(string yaml)
+    {
+        Remember();
+        var view = Current;
+        Show(yaml, FileName, keepUrl: true);
+        ShowView(view);
+    }
+
+    /// <summary>Click on a story or task opens its panel; a second click on the same one closes it.</summary>
+    private void Select(string id) =>
+        Go(pinned == id && string.IsNullOrEmpty(requirement) ? new View(null, null, tab) : new View(id, null, tab));
+
+    /// <summary>Selection by key from the graph or the editor.</summary>
+    private void SelectKey(string key)
+    {
+        var (kind, id) = key.IndexOf(':') is var i and >= 0 ? (key[..i], key[(i + 1)..]) : (key, "");
+        if (kind == "item" && Plan?.Items.Any(t => t.Id == id) == true) Go(new View(id, null, tab));
+        else if (kind == "req") Go(new View(null, id, tab));
+        else Go(new View(null, null, tab, key));
+    }
+
+    private void Close() => Go(new View(null, null, tab));
+
+    /// <summary>Every move between tabs, tasks and requirements is a browser history entry, so Back returns along the path.</summary>
+    private void Go(View view, bool replace = false)
+    {
+        if (view == Current && !replace) return;
+        navigating = !replace;
         Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
+            ["tab"] = view.Tab == View.PlanTab ? null : view.Tab,
             ["task"] = view.Task,
             ["req"] = view.Requirement,
-        }));
+            ["node"] = view.Node,
+        }), replace: replace);
     }
 
     private async Task Back() => await JS.InvokeVoidAsync("history.back");
@@ -242,28 +352,33 @@
         StateHasChanged();
     }
 
-    private View Current => new(string.IsNullOrEmpty(requirement) ? pinned : null, string.IsNullOrEmpty(requirement) ? null : requirement);
+    private View Current => new(string.IsNullOrEmpty(requirement) ? pinned : null,
+                                string.IsNullOrEmpty(requirement) ? null : requirement, tab, node);
 
     private void ShowView(View view)
     {
+        tab = view.Tab;
         pinned = view.Task is { } id && Plan?.Items.Any(t => t.Id == id) == true ? id : null;
+        // In the editor a story or task can be chosen even while the plan does not build.
+        node = view.Node ?? (pinned is null && view.Task is { } t && tab == View.EditorTab ? $"item:{t}" : null);
         requirement = view.Requirement is { } r && Doc?.Requirements?.Any(q => q.Id == r) == true ? r : "";
         hover = null;
     }
 
-    private View ViewFromUri(string uri)
+    private static View ViewFromUri(string uri)
     {
         var query = new Uri(uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Split('=', 2))
             .ToDictionary(p => Uri.UnescapeDataString(p[0]), p => p.Length > 1 ? Uri.UnescapeDataString(p[1]) : "");
-        return new View(query.GetValueOrDefault("task") is { Length: > 0 } t ? t : null,
-                        query.GetValueOrDefault("req") is { Length: > 0 } r ? r : null);
+        string? Get(string key) => query.GetValueOrDefault(key) is { Length: > 0 } v ? v : null;
+        var tab = Get("tab") is View.LinksTab or View.EditorTab ? Get("tab")! : View.PlanTab;
+        return new View(Get("task"), Get("req"), tab, Get("node"));
     }
 
     public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
 
     private void Key(KeyboardEventArgs e)
     {
-        if (e.Key == "Escape") Close();
+        if (e.Key == "Escape" && tab != View.EditorTab) Close();
     }
 }

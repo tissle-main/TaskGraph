@@ -1,13 +1,23 @@
 namespace TaskGraph.Web;
 
-/// <summary>What the page shows: a selected task, a highlighted requirement, or neither.</summary>
-public sealed record View(string? Task, string? Requirement)
+/// <summary>
+/// What the page shows: a tab and, in it, a selected story or task, a requirement, or neither.
+/// Node is anything else the graph or the editor can select: "cap:session", "dec:DEC-01", "project".
+/// </summary>
+public sealed record View(string? Task, string? Requirement, string Tab = View.PlanTab, string? Node = null)
 {
+    public const string PlanTab = "plan", LinksTab = "links", EditorTab = "editor";
+
     public static readonly View None = new(null, null);
 
-    public bool IsNone => Task is null && Requirement is null;
+    public static string TabName(string tab) => tab switch
+    {
+        LinksTab => "Зв'язки",
+        EditorTab => "Редактор",
+        _ => "План",
+    };
 
-    public string Describe() => Task ?? Requirement ?? "загальний вигляд";
+    public string Describe() => Task ?? Requirement ?? Node?[(Node.IndexOf(':') + 1)..] ?? TabName(Tab);
 }
 
 /// <summary>

@@ -1,5 +1,24 @@
-// Small browser helpers for the diagram: text measuring and the draggable border of the story column.
+// Small browser helpers: text measuring, the draggable border of the story column, the draft kept in this browser.
 window.taskGraph = {
+    // The document being edited lives only in this browser until it is saved elsewhere.
+    loadDraft() {
+        try {
+            const text = localStorage.getItem("taskgraph.draft");
+            return text ? { text, name: localStorage.getItem("taskgraph.draftName") || "" } : null;
+        } catch { return null; }
+    },
+
+    saveDraft(text, name) {
+        try {
+            localStorage.setItem("taskgraph.draft", text);
+            localStorage.setItem("taskgraph.draftName", name || "");
+        } catch { }
+    },
+
+    clearDraft() {
+        try { localStorage.removeItem("taskgraph.draft"); localStorage.removeItem("taskgraph.draftName"); } catch { }
+    },
+
     // Widest of the given texts in the given CSS font, in pixels (after web fonts have loaded).
     async textWidth(texts, font) {
         await document.fonts.ready;
