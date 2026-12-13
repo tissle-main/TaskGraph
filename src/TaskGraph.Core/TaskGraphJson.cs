@@ -14,6 +14,17 @@ public static class TaskGraphJson
         AllowTrailingCommas = true,
     };
 
+    /// <summary>Options for writing: the same names, empty fields left out.</summary>
+    public static readonly JsonSerializerOptions WriteOptions = new(Options)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>Writes a document as JSON; reading it back gives the same document.</summary>
+    public static string Write(TaskGraphDocument doc) => JsonSerializer.Serialize(doc, WriteOptions);
+
     public static TaskGraphDocument? Parse(string json, Diagnostics diagnostics)
     {
         try
