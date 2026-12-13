@@ -6,63 +6,86 @@ public class EditsTests
 {
     private static TaskGraphDocument Doc() => TestData.RoomBooking().Document!;
 
-    private static void Valid(TaskGraphDocument doc)
+    private static void Clean(TaskGraphDocument doc)
     {
         var r = TaskGraphLoader.FromJson(TaskGraphJson.Write(doc));
-        Assert.Empty(r.Diagnostics.Errors);
+        Assert.Empty(r.Diagnostics.Items);
     }
 
+    private static Story Story(TaskGraphDocument doc, string id) => doc.Stories!.Single(s => s.Id == id);
+    private static WorkTask Task(TaskGraphDocument doc, string id) => doc.Tasks!.Single(t => t.Id == id);
+
     [Fact]
-    public void RenamingARequirementRenamesItsReferences()
+    public void RenamingARequirementRenamesChecksAndServingTasks()
     {
         var doc = Doc();
-        DocumentEdits.RenameRequirement(doc, "REQ-001", "REQ-100");
-        Valid(doc);
-        Assert.Contains("REQ-100", doc.Stories!.Single(s => s.Id == "US-01").Requirements!);
-        Assert.Contains("REQ-100", doc.Requirements!.Single(r => r.Id == "REQ-021").Related!);
+        DocumentEdits.RenameRequirement(doc, "NFR-001", "NFR-100");
+        Clean(doc);
+        Assert.Contains("NFR-100", Story(doc, "US-08").Acceptance!.Single(a => a.Id == "AC-4").Checks!);
+        Assert.Contains("NFR-100", Task(doc, "D-3.1").Requirements!);
     }
 
     [Fact]
-    public void RenamingACapabilityRenamesProvidersAndConsumers()
+    public void RenamingAGoalRenamesStoriesAndRequirements()
     {
         var doc = Doc();
-        DocumentEdits.RenameCapability(doc, "session", "user-session");
-        Valid(doc);
-        Assert.Contains("user-session", doc.Stories!.Single(s => s.Id == "US-02").Provides!);
-        Assert.Contains("user-session", doc.Stories!.Single(s => s.Id == "US-08").SoftRequires!);
+        DocumentEdits.RenameGoal(doc, "G-2", "G-20");
+        Clean(doc);
+        Assert.Equal(["G-20"], Story(doc, "US-08").Goals);
+        Assert.Contains("G-20", doc.Requirements!.Single(r => r.Id == "REQ-016").Goals!);
     }
 
     [Fact]
-    public void RenamingAStoryKeepsCriteriaReferencesOfOthers()
+    public void RenamingARoleRenamesStories()
     {
         var doc = Doc();
-        DocumentEdits.RenameItem(doc, "US-08", "US-80");
-        Valid(doc);
-        var f12 = doc.Stories!.SelectMany(s => s.Tasks ?? []).Single(t => t.Id == "F-1.2");
-        Assert.Contains("US-80/AC-7", f12.Covers!);
+        DocumentEdits.RenameRole(doc, "user", "employee");
+        Clean(doc);
+        Assert.Equal("employee", Story(doc, "US-08").As);
     }
 
     [Fact]
-    public void RenamingACriterionFollowsBothForms()
-    {
-        var doc = Doc();
-        var us11 = doc.Stories!.Single(s => s.Id == "US-11");
-        DocumentEdits.RenameCriterion(doc, us11, "AC-4", "AC-40");
-        Valid(doc);
-        var c12 = doc.Stories!.SelectMany(s => s.Tasks ?? []).Single(t => t.Id == "C-1.2");
-        Assert.Contains("US-11/AC-40", c12.Covers!);
-    }
-
-    [Fact]
-    public void RenamingADecisionRenamesWhoWaits()
+    public void RenamingADecisionRenamesStoriesAndTasks()
     {
         var doc = Doc();
         DocumentEdits.RenameDecision(doc, "DEC-02", "DEC-20");
-        Valid(doc);
-        Assert.Contains("DEC-20", doc.Stories!.Single(s => s.Id == "US-08").Decisions!);
+        Clean(doc);
+        Assert.Equal(["DEC-20"], Task(doc, "US-08.2").Decisions);
+        Assert.Equal(["DEC-20"], Task(doc, "D-1.3").Decisions);
     }
 
     [Fact]
-    public void NextIdSkipsTakenOnes() =>
-        Assert.Equal("REQ-003", DocumentEdits.NextId(["REQ-001", "REQ-002", null], "REQ-"));
+    public void RenamingADodItemRenamesTasks()
+    {
+        var doc = Doc();
+        DocumentEdits.RenameDod(doc, "DOD-2", "DOD-CI");
+        Clean(doc);
+        Assert.Equal(["DOD-CI"], Task(doc, "T-01.2").Dod);
+    }
+
+    [Fact]
+    public void RenamingAStoryRenamesCoversOfItsCriteria()
+    {
+        var doc = Doc();
+        DocumentEdits.RenameStory(doc, "US-14", "US-40");
+        Clean(doc);
+        Assert.Contains("US-40/AC-1", Task(doc, "US-09.1").Covers!);
+        Assert.DoesNotContain(doc.Tasks!.SelectMany(t => t.Covers ?? []), c => c.StartsWith("US-14/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RenamingACriterionRenamesItsCovers()
+    {
+        var doc = Doc();
+        DocumentEdits.RenameCriterion(doc, Story(doc, "US-08"), "AC-3", "AC-30");
+        Clean(doc);
+        Assert.Contains("US-08/AC-30", Task(doc, "US-08.1").Covers!);
+    }
+
+    [Fact]
+    public void NextIdSkipsTakenIds()
+    {
+        Assert.Equal("REQ-002", DocumentEdits.NextId(["REQ-001", "REQ-003"], "REQ-"));
+        Assert.Equal("G-1", DocumentEdits.NextId([], "G-", 1));
+    }
 }

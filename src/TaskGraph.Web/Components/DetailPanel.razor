@@ -1,368 +1,203 @@
 @namespace TaskGraph.Web.Components
-@* The selected story or task, what it waits for and who waits for it; or a requirement with its fields and impact. *@
+@* The selected element and its place in the chain: what it serves above, what does it below, and gaps. *@
 
 <div class="det" aria-live="polite">
-    @if (Requirement is not null)
+    @switch (View.Split(Node ?? ""))
     {
-        var req = Document?.Requirements?.FirstOrDefault(r => r.Id == Requirement);
-        var hit = Highlight ?? new HashSet<string>();
-        var stories = Plan.Stories.Where(s => s.ItemIds.Any(hit.Contains)).ToList();
-        var direct = hit.Where(id => !Plan.Item(id).IsStory && Plan.Item(id).Source.Requirements?.Contains(Requirement) == true).ToList();
-        <div>
-            <p class="tid">Вимога @Requirement · @RequirementText.KindName(req?.Kind)@(req?.Priority is { } pr ? $" · {RequirementText.PriorityName(pr)}" : "")</p>
-            <h3>@req?.Title</h3>
-            @if (req?.Text is { } text) { <p class="body">@text</p> }
-            @if (req is not null)
-            {
-                var filled = RequirementText.Filled(req).ToList();
-                @if (filled.Count > 0 || req.Fields is { Count: > 0 })
+        case ("vision", _):
+            var v = Chain.Document.Vision;
+            <div>
+                <p class="tid">Бачення@(v?.Owner is { } vo ? $" · {vo}" : "")</p>
+                <h3>@v?.Product</h3>
+                @if (v?.Problem is { } problem) { <h4>Проблема</h4><p class="body">@problem</p> }
+                @if (v?.Value is { } value) { <h4>Цінність</h4><p class="body">@value</p> }
+                @if (v?.OutOfScope is { Count: > 0 } oos)
+                {
+                    <h4>Поза межами</h4>
+                    <ul class="opts">@foreach (var item in oos) { <li>@item</li> }</ul>
+                }
+            </div>
+            @Chips("Цілі", (v?.Goals ?? []).Select(g => ($"goal:{g.Id}", g.Id!, g.Text)), "u", null)
+            @Chips("Ролі", (v?.Roles ?? []).Select(r => ($"role:{r.Id}", r.Id!, r.Name)), "r", null)
+            break;
+
+        case ("role", var id) when Chain.Roles.TryGetValue(id, out var role):
+            <div>
+                <p class="tid">Роль <code>@id</code></p>
+                <h3>@role.Name</h3>
+                @if (role.Needs is { } needs) { <p class="body">Потреба: @needs</p> }
+            </div>
+            @Chips("Історії", Chain.StoriesOfRole(id).Select(Story), "u", "Для цієї ролі ще немає жодної історії")
+            break;
+
+        case ("goal", var id) when Chain.Goals.TryGetValue(id, out var goal):
+            <div>
+                <p class="tid">Ціль @id@Prio(goal.Priority)@(Chain.IsLater(id) ? " · відкладено" : "")</p>
+                <h3>@goal.Text</h3>
+                @if (goal.Measure is { } m) { <p class="meta">Досягнуто, коли: <b>@m</b></p> }
+            </div>
+            @Chips("Історії", Chain.StoriesOfGoal(id).Select(Story), "u", "Цілі не служить жодна історія")
+            @Chips("Вимоги", Chain.RequirementsOfGoal(id).Select(Req), "r", null)
+            break;
+
+        case ("req", var id) when Chain.Requirements.TryGetValue(id, out var req):
+            var checks = Chain.CriteriaChecking(id);
+            var serving = Chain.TasksServing(id);
+            var stories = checks.Select(c => Chain.Criteria[c].Story).Distinct().ToList();
+            <div>
+                <p class="tid">Вимога @id · @Texts.KindName(req.Kind)@Prio(req.Priority)</p>
+                <h3>@req.Title</h3>
+                <p class="body">@req.Text</p>
+                @if (req.Target is not null || req.Source is not null)
                 {
                     <dl class="req-fields">
-                        @foreach (var (label, value) in filled)
-                        {
-                            <dt>@label</dt><dd>@value</dd>
-                        }
-                        @if (req.Fields is { Count: > 0 } fields)
-                        {
-                            <dt>Поля</dt><dd><ul>@foreach (var f in fields) { <li>@f</li> }</ul></dd>
-                        }
+                        @if (req.Target is { } target) { <dt>Цільове значення</dt><dd>@target</dd> }
+                        @if (req.Source is { } source) { <dt>Джерело</dt><dd>@source</dd> }
                     </dl>
                 }
-                @if (req.Related is { Count: > 0 } related)
-                {
-                    <h5>Пов'язані вимоги:</h5>
-                    <div class="chips">
-                        @foreach (var r in related)
-                        {
-                            <button class="chip r" title="@RequirementTitle(r)" @onclick="() => OnRequirement.InvokeAsync(r)">@r</button>
-                        }
-                    </div>
-                }
-            }
-        </div>
-        @if (hit.Count > 0)
-        {
-            var steps = hit.Select(id => Plan.Item(id).Step).ToList();
-            var waiting = hit.SelectMany(Plan.Downstream).Except(hit).Distinct().ToList();
-            <div>
-                <h4>Якщо змінити вимогу</h4>
-                <p class="meta">Перегляду потребуватимуть @Works(hit) в <b>@stories.Count</b> @Svg.Plural(stories.Count, "рядку", "рядках", "рядках"), @(steps.Min() == steps.Max() ? "крок" : "кроки") <b>@(steps.Min() == steps.Max() ? $"{steps.Min()}" : $"{steps.Min()}–{steps.Max()}")</b>.</p>
-                <p class="meta">@if (waiting.Count == 0) { <text>Більше на них ніхто не чекає.</text> } else { <text>Після зміни на них чекають ще </text>@Works(waiting)<text>.</text> }</p>
             </div>
-            @if (direct.Count > 0)
+            @Chips("Навіщо", (req.Goals ?? []).Select(Goal), "u", req.Source is null ? "Немає ні цілі, ні джерела" : null)
+            @Chips("Перевіряють критерії", checks.Select(Criterion), "d",
+                   req.Kind == Requirement.Functional || serving.Count == 0 ? "Жоден критерій не перевіряє цю вимогу" : null)
+            @Chips("Служать задачі", serving.Select(Task), "d", null)
+            @if (checks.Count + serving.Count > 0)
             {
+                var tasks = checks.SelectMany(Chain.TasksCovering).Concat(serving).Distinct().Count();
                 <div>
-                    <h4>Задачі, що посилаються на вимогу напряму</h4>
-                    <div class="chips">
-                        @foreach (var id in direct)
-                        {
-                            <button class="chip u" @onclick="() => OnSelect.InvokeAsync(id)">@id</button>
-                        }
-                    </div>
+                    <h4>Якщо змінити вимогу</h4>
+                    <p class="chain">
+                        Зачепить <b>@checks.Count</b> @Svg.Plural(checks.Count, "критерій", "критерії", "критеріїв")
+                        у <b>@stories.Count</b> @Svg.Plural(stories.Count, "історії", "історіях", "історіях")
+                        і <b>@tasks</b> @Svg.Plural(tasks, "задачу", "задачі", "задач").
+                        Погоджують власники історій, де робота вже йде.
+                    </p>
                 </div>
             }
+            break;
+
+        case ("story", var id) when Chain.Stories.TryGetValue(id, out var story):
+            var role2 = story.As is { } a && Chain.Roles.TryGetValue(a, out var r2) ? r2.Name : story.As;
             <div>
-                <h4>Історії й групи</h4>
-                <div class="chips">
-                    @foreach (var s in stories)
-                    {
-                        <button class="chip u" @onclick="() => OnSelect.InvokeAsync(s.ItemIds[0])">@s.Id</button>
-                    }
-                </div>
+                <p class="tid">Історія @id@Prio(Chain.PriorityOf(story))@(story.Owner is { } so ? $" · власник: {so}" : "")</p>
+                <h3>@story.Title</h3>
+                <p class="story"><b>@role2</b> хоче @story.Want@(story.SoThat is { } st ? $", щоб {st}" : "").</p>
             </div>
-        }
-        else if (req is not null && !RequirementRules.MustBeImplemented(req))
-        {
-            <p class="none">@(req.Kind == TaskGraph.Core.Requirement.Business ? "Бізнес-вимога досягається через пов'язані вимоги, а не напряму роботою." : "Обмеження діє на всю систему, тож окремої роботи не потребує.")</p>
-        }
-        else
-        {
-            <p class="none">Жодна історія чи задача не реалізує @Requirement.</p>
-        }
-    }
-    else if (Focus is not null)
-    {
-        var t = Plan.Item(Focus);
-        var s = Plan.Story(t.StoryId);
-        var into = Plan.Edges.Where(e => e.To == t.Id).ToList();
-        var outOf = Plan.Edges.Where(e => e.From == t.Id).ToList();
-        var hardIn = into.Where(e => !e.Soft).ToList();
-        var softIn = into.Where(e => e.Soft).ToList();
-        var hardOut = outOf.Where(e => !e.Soft).ToList();
-        var softOut = outOf.Where(e => e.Soft).ToList();
-        var task = t.Source as WorkTask;
-        <div>
-            <p class="tid">@(t.IsStory ? $"Історія {t.Id}" : $"Задача {t.Id} · {(s.IsTechnical ? "технічна група" : "історія")} {s.Id}")@(s.Source.Owner is { } owner ? $" · власник: {owner}" : "")</p>
-            <h3>@t.Title</h3>
-            @if (t.IsStory && s.Source.As is not null && s.Source.Want is not null)
-            {
-                <p class="story">@StorySentence(s.Source)</p>
-            }
-            <p class="meta"><b>Крок @t.Step</b> з @Plan.Steps · @SameStep(t)</p>
-            @if (task?.DoneWhen is { } done) { <p class="body"><span class="mut">Готово, коли:</span> @done</p> }
-            @if (t.Source.Provides is { Count: > 0 } provides)
-            {
-                <p class="body gives-h"><span class="mut">Дає:</span></p>
-                <ul class="gives">
-                    @foreach (var c in provides)
+            @Chips("Навіщо", (story.Goals ?? []).Select(Goal), "u", "Історія не посилається на жодну ціль")
+            @Blocked(story.Decisions)
+            <div>
+                <h4>Критерії приймання · @(story.Acceptance?.Count ?? 0)</h4>
+                <ol class="acs">
+                    @foreach (var ac in story.Acceptance ?? [])
                     {
-                        var n = Plan.Consumers(c).Count;
-                        <li><code class="cap">@c</code> <span class="mut small">— @(n == 0 ? "поки нікому не потрібна" : $"потрібна {n} {Svg.Plural(n, "роботі", "роботам", "роботам")}")</span>
-                            @if (CapabilityText(c) is { } ct) { <span class="cap-text">@ct</span> }
+                        var key = Chain.Key(story.Id, ac.Id);
+                        var covering = Chain.TasksCovering(key);
+                        <li class="@(covering.Count == 0 && !Chain.IsDeferred(story) ? "gap" : "")">
+                            <button class="link" @onclick="@(() => OnSelect.InvokeAsync($"ac:{key}"))"><b>@ac.Id</b></button> @ac.Text
+                            <span class="ac-links">
+                                @foreach (var r in ac.Checks ?? []) { var rk = $"req:{r}"; <button class="chip r" @onclick="() => OnSelect.InvokeAsync(rk)">@r</button> }
+                                @foreach (var t in covering) { var tk = $"task:{t.Id}"; <button class="chip d" @onclick="() => OnSelect.InvokeAsync(tk)">@t.Id</button> }
+                                @if (covering.Count == 0 && !Chain.IsDeferred(story)) { <span class="gap-note">не заплановано</span> }
+                            </span>
                         </li>
                     }
-                </ul>
-            }
-            @if (t.Source.Covers is { Count: > 0 } covers)
-            {
-                <p class="body gives-h"><span class="mut">@(t.IsStory ? "Закриває також критерії інших історій:" : "Бере на себе критерії:")</span></p>
-                <ul class="criteria">
-                    @foreach (var c in covers)
-                    {
-                        var key = c.Contains('/') ? c : $"{s.Id}/{c}";
-                        <li><b>@c</b> @CriterionText(key)</li>
-                    }
-                </ul>
-            }
-            @foreach (var x in (t.Source.Decisions ?? []).Select(DecisionOf).OfType<Decision>())
-            {
-                <div class="decision @(x.IsOpen ? "open" : "")">
-                    @if (x.IsOpen)
-                    {
-                        <p><b>Чекає на рішення @x.Id:</b> @x.Question</p>
-                        @if (x.Options is { Count: > 0 } opts) { <p class="mut small">Варіанти: @string.Join(" · ", opts)</p> }
-                        @if (x.Owner is { } decider) { <p class="mut small">Вирішує: @decider</p> }
-                        @if (x.Description is { } why) { <p class="mut small">@why</p> }
-                    }
-                    else
-                    {
-                        <p><b>Рішення @x.Id:</b> @x.Choice</p>
-                        <p class="mut small">@x.Question</p>
-                    }
-                </div>
-            }
-        </div>
-        @if (t.IsStory && s.Source.Steps is { Count: > 0 } steps)
-        {
-            <div>
-                <h4>Кроки реалізації</h4>
-                <ol class="steps">
-                    @foreach (var st in steps) { <li>@st</li> }
                 </ol>
             </div>
-        }
-        <div>
-            <h4>@(hardIn.Count == 0 ? "Нічого не потребує: можна починати одразу" : $"Потребує · {hardIn.Count}")</h4>
-            @if (hardIn.Count > 0)
-            {
-                <div class="chips">
-                    @foreach (var e in hardIn)
-                    {
-                        <button class="chip u" @onclick="() => OnSelect.InvokeAsync(e.From)">@e.From<span class="caps">→ @string.Join(", ", e.Capabilities)</span></button>
-                    }
-                </div>
-            }
-            @if (softIn.Count > 0)
-            {
-                <h5>Можна почати з тестовою заміною:</h5>
-                <div class="chips">
-                    @foreach (var e in softIn)
-                    {
-                        <button class="chip x" @onclick="() => OnSelect.InvokeAsync(e.From)">@e.From<span class="caps">→ @string.Join(", ", e.Capabilities)</span></button>
-                    }
-                </div>
-            }
-            @if (into.Count > 0) { <p class="chain">Усього в ланцюгу: @Plan.Upstream(t.Id).Count</p> }
-        </div>
-        <div>
-            <h4>@(outOf.Count == 0 ? "Від неї ніхто не залежить" : hardOut.Count == 0 ? "Без неї ніхто не зупиниться" : $"Від неї залежать · {hardOut.Count}")</h4>
-            @if (hardOut.Count > 0)
-            {
-                <div class="chips">
-                    @foreach (var e in hardOut)
-                    {
-                        <button class="chip d" @onclick="() => OnSelect.InvokeAsync(e.To)"><span class="caps first">@string.Join(", ", e.Capabilities) →</span>@e.To</button>
-                    }
-                </div>
-            }
-            @if (softOut.Count > 0)
-            {
-                <h5>Можуть почати з тестовою заміною:</h5>
-                <div class="chips">
-                    @foreach (var e in softOut)
-                    {
-                        <button class="chip x" @onclick="() => OnSelect.InvokeAsync(e.To)"><span class="caps first">@string.Join(", ", e.Capabilities) →</span>@e.To</button>
-                    }
-                </div>
-            }
-            @if (outOf.Count > 0) { <p class="chain">Усього в ланцюгу: @Plan.Downstream(t.Id).Count</p> }
-        </div>
-        <div class="story-block">
-            @if (!t.IsStory)
-            {
-                <h4>@(s.IsTechnical ? "Технічна група" : "Історія") @s.Id · @s.Title</h4>
-                @if (s.Source.As is not null && s.Source.Want is not null) { <p class="story">@StorySentence(s.Source)</p> }
-            }
-            @if (s.Source.Acceptance is { Count: > 0 } acs)
-            {
-                <h5>@(t.IsStory ? "Готово, коли виконано критерії приймання:" : "Критерії приймання історії:")</h5>
-                <ul class="criteria">
-                    @foreach (var ac in acs)
-                    {
-                        var also = Plan.CoveringItems($"{s.Id}/{ac.Id}").Where(id => id != s.Id).ToList();
-                        <li><b>@ac.Id</b> @ac.Text
-                            @if (also.Count > 0)
-                            {
-                                <span class="by">
-                                    <span>разом з</span>
-                                    @foreach (var id in also)
-                                    {
-                                        <button class="link @(id == t.Id ? "here" : "")" @onclick="() => OnSelect.InvokeAsync(id)">@id</button>
-                                    }
-                                </span>
-                            }
-                        </li>
-                    }
-                </ul>
-            }
-            @if (t.IsStory && Document?.DefinitionOfDone is { Count: > 0 } dod)
-            {
-                <h5>і Definition of Done проєкту:</h5>
-                <ul class="dod">
-                    @foreach (var x in dod) { <li>@x</li> }
-                </ul>
-            }
-            @foreach (var (label, reqs) in new[] { ("Вимоги історії:", s.Source.Requirements), ("Вимоги задачі:", t.IsStory ? null : t.Source.Requirements) })
-            {
-                @if (reqs is { Count: > 0 })
-                {
-                    <h5>@label</h5>
-                    <div class="chips">
-                        @foreach (var r in reqs)
-                        {
-                            <button class="chip r" title="@(RequirementTitle(r) is { } rt ? $"{rt}. Натисніть, щоб підсвітити на діаграмі" : "Підсвітити на діаграмі")"
-                                    @onclick="() => OnRequirement.InvokeAsync(r)">@r</button>
-                        }
-                    </div>
-                }
-            }
-        </div>
-    }
-    else if (Node is not null && Document is not null)
-    {
-        var (kind, id) = Node.IndexOf(':') is var i and >= 0 ? (Node[..i], Node[(i + 1)..]) : (Node, "");
-        var work = (Document.Stories ?? []).SelectMany(st => (st.Tasks ?? []).Cast<WorkItem>().Prepend(st).Select(w => (Story: st, Item: w))).ToList();
-        @if (kind == "cap")
-        {
-            var cap = Document.Capabilities?.FirstOrDefault(c => c.Id == id);
+            @Chips("Задачі", Chain.TasksOf(story).Select(Task), "d", "Задач ще немає")
+            break;
+
+        case ("ac", var key) when Chain.Criteria.TryGetValue(key, out var c):
             <div>
-                <p class="tid">Можливість</p>
-                <h3><code>@id</code></h3>
-                <p class="body">@(cap?.Description ?? "Не оголошена в capabilities.")</p>
+                <p class="tid">Критерій приймання @c.Criterion.Id · історія @c.Story.Id</p>
+                <h3>@c.Criterion.Text</h3>
             </div>
-            @ItemChips("Дає", work.Where(w => w.Item.Provides?.Contains(id) == true).Select(w => w.Item.Id!), "d", "Ніхто не дає: роботи, що її потребують, не почнуться")
-            @ItemChips("Потребують", work.Where(w => w.Item.Requires?.Contains(id) == true).Select(w => w.Item.Id!), "u", "Ніхто не потребує")
-            @ItemChips("Можуть почати з тестовою заміною", work.Where(w => w.Item.SoftRequires?.Contains(id) == true).Select(w => w.Item.Id!), "x", null)
-        }
-        else if (kind == "dec")
-        {
-            var dec = Document.Decisions?.FirstOrDefault(d => d.Id == id);
+            @Chips("Історія", [Story(c.Story)], "u", null)
+            @Chips("Перевіряє вимоги", (c.Criterion.Checks ?? []).Select(Req), "r", null)
+            @Chips("Закривають задачі", Chain.TasksCovering(key).Select(Task), "d", Chain.IsDeferred(c.Story) ? null : "Жодна задача не закриває критерій")
+            break;
+
+        case ("task", var id) when Chain.Tasks.TryGetValue(id, out var task):
             <div>
-                <p class="tid">Рішення @id@(dec?.Owner is { } o ? $" · вирішує {o}" : "")</p>
-                <h3>@dec?.Question</h3>
-                @if (dec?.Description is { } d) { <p class="body">@d</p> }
-                @if (dec?.Options is { Count: > 0 } opts)
+                <p class="tid">Задача @id@Prio(Chain.PriorityOf(task)) · одна гілка, один PR</p>
+                <h3>@task.Title</h3>
+                @if (task.DoneWhen is { } dw) { <p class="meta">Готово, коли: <b>@dw</b></p> }
+            </div>
+            @Blocked(task.Decisions)
+            @Chips("Закриває критерії", (task.Covers ?? []).Select(Criterion), "u", null)
+            @Chips("Історії", Chain.StoriesOf(task).Select(Story), "u", null)
+            @Chips("Служить вимогам", (task.Requirements ?? []).Select(Req), "r", null)
+            @Chips("Забезпечує DoD", (task.Dod ?? []).Select(x => ($"dod:{x}", x, Chain.Dod.TryGetValue(x, out var item) ? item.Text : null)), "r", null)
+            @if (task.Covers is not { Count: > 0 } && task.Requirements is not { Count: > 0 } && task.Dod is not { Count: > 0 })
+            {
+                <p class="gap-note">Незрозуміло, навіщо задача: вона не закриває критерію і не служить ні вимозі, ні пункту DoD.</p>
+            }
+            @if (task.Steps is { Count: > 0 } steps)
+            {
+                <div>
+                    <h4>Кроки виконання</h4>
+                    <ol class="steps">@foreach (var s in steps) { <li>@s</li> }</ol>
+                </div>
+            }
+            break;
+
+        case ("dec", var id) when Chain.Decisions.TryGetValue(id, out var dec):
+            <div>
+                <p class="tid">Рішення @id@(dec.Owner is { } o ? $" · вирішує: {o}" : "")</p>
+                <h3>@dec.Question</h3>
+                @if (dec.Description is { } d) { <p class="body">@d</p> }
+                @if (dec.Options is { Count: > 0 } opts)
                 {
                     <h4>Варіанти</h4>
                     <ul class="opts">@foreach (var opt in opts) { <li>@opt</li> }</ul>
                 }
-                <p class="meta">@if (dec?.IsOpen != false) { <b>Ще не ухвалено.</b> } else { <span>Ухвалено: <b>@dec.Choice</b></span> }</p>
+                <p class="meta">@if (dec.IsOpen) { <b>Ще не ухвалено.</b> } else { <span>Ухвалено: <b>@dec.Choice</b></span> }</p>
             </div>
-            @ItemChips("Чекають на нього", work.Where(w => w.Item.Decisions?.Contains(id) == true).Select(w => w.Item.Id!), "x", "Ніхто не чекає")
-        }
-        else if (kind == "ac")
-        {
-            var slash = id.IndexOf('/');
-            var (storyId, acId) = slash >= 0 ? (id[..slash], id[(slash + 1)..]) : (id, "");
-            var story = Document.Stories?.FirstOrDefault(st => st.Id == storyId);
-            var ac = story?.Acceptance?.FirstOrDefault(a => a.Id == acId);
+            @Chips("Чекають на нього", Chain.WaitingFor(id).Select(Work), "x", "Ніхто не чекає")
+            break;
+
+        case ("dod", var id) when Chain.Dod.TryGetValue(id, out var dod):
             <div>
-                <p class="tid">Критерій приймання @acId · історія @storyId</p>
-                <h3>@story?.Title</h3>
-                <p class="body">@ac?.Text</p>
+                <p class="tid">Definition of Done · @id</p>
+                <h3>@dod.Text</h3>
             </div>
-            @ItemChips("Історія", storyId is { Length: > 0 } ? [storyId] : [], "u", null)
-            @ItemChips("Закривають замість історії", work.Where(w => w.Item.Covers?.Any(c => c == id || (w.Story.Id == storyId && w.Item != w.Story && c == acId)) == true).Select(w => w.Item.Id!), "d", null)
-        }
-    }
-    else
-    {
-        <p class="none">Виберіть історію чи задачу на діаграмі.</p>
+            @Chips("Забезпечують задачі", Chain.TasksProviding(id).Select(Task), "d", null)
+            break;
+
+        case ("term", var term) when Chain.Document.Glossary?.FirstOrDefault(t => t.Term == term) is { } g:
+            <div>
+                <p class="tid">Термін</p>
+                <h3>@g.Term</h3>
+                <p class="body">@g.Means</p>
+                @if (g.Not is { Count: > 0 } not) { <p class="meta">Не синоніми: <b>@string.Join(", ", not)</b></p> }
+            </div>
+            break;
+
+        default:
+            <p class="none">Виберіть ціль, вимогу, історію, критерій чи задачу.</p>
+            break;
     }
 </div>
 
 @code {
-    [Parameter, EditorRequired] public Plan Plan { get; set; } = default!;
-    [Parameter] public TaskGraphDocument? Document { get; set; }
-    [Parameter] public string? Focus { get; set; }
-    [Parameter] public string? Requirement { get; set; }
+    [Parameter, EditorRequired] public Chain Chain { get; set; } = default!;
 
-    /// <summary>"cap:session", "dec:DEC-02" or "ac:US-08/AC-3" chosen on the links graph.</summary>
+    /// <summary>A view key: "story:US-08", "req:REQ-016", "ac:US-08/AC-3", "vision"…</summary>
     [Parameter] public string? Node { get; set; }
-    [Parameter] public IReadOnlySet<string>? Highlight { get; set; }
     [Parameter] public EventCallback<string> OnSelect { get; set; }
-    [Parameter] public EventCallback<string> OnRequirement { get; set; }
 
-    /// <summary>"на цьому кроці ще 9 історій і 3 задачі".</summary>
-    private string SameStep(PlannedItem t)
+    private static string Prio(string? p) => p is null ? "" : $" · {Texts.PriorityName(p)}";
+
+    private (string, string, string?) Story(Story s) => ($"story:{s.Id}", s.Id!, s.Title);
+    private (string, string, string?) Task(WorkTask t) => ($"task:{t.Id}", t.Id!, t.Title);
+    private (string, string, string?) Goal(string g) => ($"goal:{g}", g, Chain.Goals.TryGetValue(g, out var x) ? x.Text : null);
+    private (string, string, string?) Req(string r) => ($"req:{r}", r, Chain.Requirements.TryGetValue(r, out var x) ? x.Title : null);
+    private (string, string, string?) Req(Requirement r) => ($"req:{r.Id}", r.Id!, r.Title);
+    private (string, string, string?) Criterion(string c) => ($"ac:{c}", c, Chain.Criteria.TryGetValue(c, out var x) ? x.Criterion.Text : null);
+    private (string, string, string?) Work(string id) =>
+        Chain.Stories.TryGetValue(id, out var s) ? Story(s) : Chain.Tasks.TryGetValue(id, out var t) ? Task(t) : (id, id, null);
+
+    private RenderFragment Chips(string title, IEnumerable<(string Key, string Label, string? Title)> items, string style, string? none) => __builder =>
     {
-        var others = Plan.Items.Where(i => i.Step == t.Step && i.Id != t.Id).ToList();
-        if (others.Count == 0) return "на цьому кроці більше нічого";
-        var (st, tk) = (others.Count(i => i.IsStory), others.Count(i => !i.IsStory));
-        var parts = new List<string>();
-        if (st > 0) parts.Add($"{st} {Svg.Plural(st, "історія", "історії", "історій")}");
-        if (tk > 0) parts.Add($"{tk} {Svg.Plural(tk, "задача", "задачі", "задач")}");
-        return "на цьому кроці ще " + string.Join(" і ", parts);
-    }
-
-    /// <summary>"<b>3</b> історії й <b>1</b> задачу" for a set of work items.</summary>
-    private RenderFragment Works(IReadOnlyCollection<string> ids) => __builder =>
-    {
-        var st = ids.Count(id => Plan.Item(id).IsStory);
-        var tk = ids.Count - st;
-        if (ids.Count == 0) { <text>нічого</text> return; }
-        if (st > 0) { <b>@st</b> @Svg.Plural(st, " історію", " історії", " історій") }
-        if (st > 0 && tk > 0) { <text> й </text> }
-        if (tk > 0) { <b>@tk</b> @Svg.Plural(tk, " задачу", " задачі", " задач") }
-    };
-
-    private string? RequirementTitle(string id) => Document?.Requirements?.FirstOrDefault(r => r.Id == id)?.Title;
-
-    private string? CapabilityText(string id) => Document?.Capabilities?.FirstOrDefault(c => c.Id == id)?.Description;
-
-    private Decision? DecisionOf(string id) => Document?.Decisions?.FirstOrDefault(d => d.Id == id);
-
-    /// <summary>Text of a criterion given as "US-08/AC-1".</summary>
-    private string? CriterionText(string key)
-    {
-        var (story, ac) = (key[..key.IndexOf('/')], key[(key.IndexOf('/') + 1)..]);
-        return Document?.Stories?.FirstOrDefault(x => x.Id == story)?.Acceptance?.FirstOrDefault(a => a.Id == ac)?.Text;
-    }
-
-    /// <summary>"Користувач хоче переглянути…, щоб знайти…" — plain Ukrainian instead of the "As a… I want…" template.</summary>
-    private static string StorySentence(Story story)
-    {
-        var who = story.As!.Trim();
-        who = char.ToUpper(who[0]) + who[1..];
-        var sentence = $"{who}{(who.Contains(',') ? "," : "")} хоче {story.Want!.Trim().TrimEnd('.')}";
-        if (story.SoThat is { } why) sentence += $", щоб {why.Trim().TrimEnd('.')}";
-        return sentence + ".";
-    }
-
-
-    private RenderFragment ItemChips(string title, IEnumerable<string> ids, string style, string? none) => __builder =>
-    {
-        var list = ids.Distinct().ToList();
+        var list = items.DistinctBy(x => x.Key).ToList();
         if (list.Count == 0 && none is null) return;
         <div>
             <h4>@(list.Count == 0 ? none : $"{title} · {list.Count}")</h4>
@@ -371,10 +206,22 @@
                 <div class="chips">
                     @foreach (var x in list)
                     {
-                        <button class="chip @style" @onclick="() => OnSelect.InvokeAsync(x)">@x</button>
+                        <button class="chip @style" title="@x.Title" @onclick="() => OnSelect.InvokeAsync(x.Key)">@x.Label</button>
                     }
                 </div>
             }
         </div>
+    };
+
+    private RenderFragment Blocked(List<string>? decisions) => __builder =>
+    {
+        foreach (var id in Chain.OpenDecisions(decisions))
+        {
+            var d = Chain.Decisions[id];
+            <div class="blocked-by">
+                <b>Чекає на рішення <button class="link" @onclick="@(() => OnSelect.InvokeAsync($"dec:{id}"))">@id</button>:</b> @d.Question
+                @if (d.Options is { Count: > 0 } o) { <span class="mut"> Варіанти: @string.Join(" · ", o)</span> }
+            </div>
+        }
     };
 }

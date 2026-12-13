@@ -34,21 +34,24 @@ public class YamlWriterTests
         var doc = new TaskGraphDocument
         {
             Format = TaskGraphDocument.CurrentFormat,
-            Project = new ProjectInfo { Name = "P", Description = text },
-            Stories = [new Story { Id = "S", Title = "S", Steps = [text.Length == 0 ? "x" : text] }],
+            Vision = new Vision { Product = "P", Problem = text, Roles = [new Role { Id = "r", Name = "R" }] },
+            Stories = [new Story { Id = "S", Title = "S", As = "r", Want = "w", Acceptance = [new AcceptanceCriterion { Id = "AC-1", Text = "t" }] }],
+            Tasks = [new WorkTask { Id = "T", Title = "T", Covers = ["S/AC-1"], Steps = [text.Length == 0 ? "x" : text] }],
         };
         var again = TestData.Load(TaskGraphYamlWriter.Write(doc));
-        Assert.Equal(text, again.Document!.Project!.Description);
-        Assert.Equal(text.Length == 0 ? "x" : text, again.Document.Stories![0].Steps![0]);
+        Assert.Equal(text, again.Document!.Vision!.Problem);
+        Assert.Equal(text.Length == 0 ? "x" : text, again.Document.Tasks![0].Steps![0]);
     }
 
     [Fact]
-    public void WritesStoriesInReadingOrder()
+    public void WritesTasksAndRequirementsInReadingOrder()
     {
         var yaml = TaskGraphYamlWriter.Write(TestData.RoomBooking().Document!);
-        var us08 = yaml[yaml.IndexOf("  - id: US-08", StringComparison.Ordinal)..];
-        Assert.True(us08.IndexOf("title:", StringComparison.Ordinal) < us08.IndexOf("acceptance:", StringComparison.Ordinal));
-        Assert.True(us08.IndexOf("provides:", StringComparison.Ordinal) < us08.IndexOf("steps:", StringComparison.Ordinal));
-        Assert.Contains("    soft_requires: [session]", us08);
+        var task = yaml[yaml.IndexOf("  - id: US-08.2", StringComparison.Ordinal)..];
+        Assert.True(task.IndexOf("covers:", StringComparison.Ordinal) < task.IndexOf("decisions:", StringComparison.Ordinal));
+        Assert.True(task.IndexOf("decisions:", StringComparison.Ordinal) < task.IndexOf("steps:", StringComparison.Ordinal));
+        var nfr = yaml[yaml.IndexOf("  - id: NFR-001", StringComparison.Ordinal)..];
+        Assert.True(nfr.IndexOf("target:", StringComparison.Ordinal) < nfr.IndexOf("goals:", StringComparison.Ordinal));
+        Assert.Contains("      - { id: AC-1, text: Експортувати можна лише своє підтверджене бронювання. }", yaml);
     }
 }

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace TaskGraph.Core;
 
-/// <summary>Reads taskgraph/1 from JSON. Unknown fields (for example a date) are rejected.</summary>
+/// <summary>Reads taskgraph/2 from JSON. Unknown fields (for example a date) are rejected.</summary>
 public static class TaskGraphJson
 {
     public static readonly JsonSerializerOptions Options = new()

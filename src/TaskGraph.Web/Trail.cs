@@ -1,27 +1,25 @@
 namespace TaskGraph.Web;
 
 /// <summary>
-/// What the page shows: a tab and, in it, a selected story or task, a requirement, or neither.
-/// Node is anything else the graph or the editor can select: "cap:session", "dec:DEC-01", "project".
+/// What the page shows: a tab and the selected element, by key: "story:US-08", "task:T-12", "req:REQ-016",
+/// "ac:US-08/AC-2", "goal:G-1", "role:user", "dec:DEC-02", "dod:DOD-1", "term:Активне бронювання" or "vision".
 /// </summary>
-public sealed record View(string? Task, string? Requirement, string Tab = View.PlanTab, string? Node = null)
+public sealed record View(string Tab = View.LinksTab, string? Node = null)
 {
-    public const string PlanTab = "plan", LinksTab = "links", EditorTab = "editor";
+    public const string LinksTab = "links", EditorTab = "editor";
 
-    public static readonly View None = new(null, null);
+    public static readonly View None = new();
 
-    public static string TabName(string tab) => tab switch
-    {
-        LinksTab => "Зв'язки",
-        EditorTab => "Редактор",
-        _ => "План",
-    };
+    public static string TabName(string tab) => tab == EditorTab ? "Редактор" : "Зв'язки";
 
-    public string Describe() => Task ?? Requirement ?? Node?[(Node.IndexOf(':') + 1)..] ?? TabName(Tab);
+    public static (string Type, string Id) Split(string key) =>
+        key.IndexOf(':') is var i and >= 0 ? (key[..i], key[(i + 1)..]) : (key, "");
+
+    public string Describe() => Node is null ? TabName(Tab) : Split(Node) is (var type, "") ? Texts.NodeKind(type) : Split(Node).Id;
 }
 
 /// <summary>
-/// The user's path through tasks and requirements, mirrored from browser history:
+/// The user's path through the chain, mirrored from browser history:
 /// the URL holds the current view, this list remembers the neighbours to label Back and Forward.
 /// </summary>
 public sealed class Trail

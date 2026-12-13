@@ -6,9 +6,6 @@ namespace TaskGraph.Core;
 /// </summary>
 public static class DocumentEdits
 {
-    private static IEnumerable<WorkItem> Work(TaskGraphDocument doc) =>
-        (doc.Stories ?? []).SelectMany(s => (s.Tasks ?? []).Cast<WorkItem>().Prepend(s));
-
     private static void Replace(List<string>? list, string from, string to)
     {
         if (list is null) return;
@@ -16,50 +13,63 @@ public static class DocumentEdits
             if (list[i] == from) list[i] = to;
     }
 
-    public static void RenameRequirement(TaskGraphDocument doc, string from, string to)
+    public static void RenameRole(TaskGraphDocument doc, string from, string to)
     {
-        foreach (var r in doc.Requirements ?? [])
-        {
-            if (r.Id == from) r.Id = to;
-            Replace(r.Related, from, to);
-        }
-        foreach (var w in Work(doc)) Replace(w.Requirements, from, to);
+        foreach (var r in doc.Vision?.Roles ?? []) if (r.Id == from) r.Id = to;
+        foreach (var s in doc.Stories ?? []) if (s.As == from) s.As = to;
     }
 
-    public static void RenameCapability(TaskGraphDocument doc, string from, string to)
+    public static void RenameGoal(TaskGraphDocument doc, string from, string to)
     {
-        foreach (var c in doc.Capabilities ?? []) if (c.Id == from) c.Id = to;
-        foreach (var w in Work(doc))
-        {
-            Replace(w.Provides, from, to);
-            Replace(w.Requires, from, to);
-            Replace(w.SoftRequires, from, to);
-        }
+        foreach (var g in doc.Vision?.Goals ?? []) if (g.Id == from) g.Id = to;
+        foreach (var s in doc.Stories ?? []) Replace(s.Goals, from, to);
+        foreach (var r in doc.Requirements ?? []) Replace(r.Goals, from, to);
+        Replace(doc.Scope?.Later, from, to);
+    }
+
+    public static void RenameRequirement(TaskGraphDocument doc, string from, string to)
+    {
+        foreach (var r in doc.Requirements ?? []) if (r.Id == from) r.Id = to;
+        foreach (var s in doc.Stories ?? [])
+            foreach (var a in s.Acceptance ?? []) Replace(a.Checks, from, to);
+        foreach (var t in doc.Tasks ?? []) Replace(t.Requirements, from, to);
     }
 
     public static void RenameDecision(TaskGraphDocument doc, string from, string to)
     {
         foreach (var x in doc.Decisions ?? []) if (x.Id == from) x.Id = to;
-        foreach (var w in Work(doc)) Replace(w.Decisions, from, to);
+        foreach (var s in doc.Stories ?? []) Replace(s.Decisions, from, to);
+        foreach (var t in doc.Tasks ?? []) Replace(t.Decisions, from, to);
     }
 
-    /// <summary>Renames a story or a task. A story's criteria are referred to as "US-08/AC-1", so those follow too.</summary>
-    public static void RenameItem(TaskGraphDocument doc, string from, string to)
+    public static void RenameDod(TaskGraphDocument doc, string from, string to)
     {
-        foreach (var w in Work(doc)) if (w.Id == from) w.Id = to;
+        foreach (var x in doc.DefinitionOfDone ?? []) if (x.Id == from) x.Id = to;
+        foreach (var t in doc.Tasks ?? []) Replace(t.Dod, from, to);
+    }
+
+    /// <summary>Renames a story; its criteria are referred to as "US-08/AC-1", so the covers of tasks follow.</summary>
+    public static void RenameStory(TaskGraphDocument doc, string from, string to)
+    {
+        foreach (var s in doc.Stories ?? []) if (s.Id == from) s.Id = to;
         var prefix = from + "/";
-        foreach (var w in Work(doc))
-            if (w.Covers is { } covers)
+        foreach (var t in doc.Tasks ?? [])
+            if (t.Covers is { } covers)
                 for (var i = 0; i < covers.Count; i++)
                     if (covers[i].StartsWith(prefix, StringComparison.Ordinal)) covers[i] = to + "/" + covers[i][prefix.Length..];
     }
 
-    /// <summary>Renames a criterion of a story, in "AC-1" covers of its tasks and "US-08/AC-1" covers elsewhere.</summary>
+    /// <summary>Nothing in the file refers to a task, so only its id changes; PRs refer to it from git.</summary>
+    public static void RenameTask(TaskGraphDocument doc, string from, string to)
+    {
+        foreach (var t in doc.Tasks ?? []) if (t.Id == from) t.Id = to;
+    }
+
+    /// <summary>Renames a criterion of a story and the "US-08/AC-1" covers that point at it.</summary>
     public static void RenameCriterion(TaskGraphDocument doc, Story story, string from, string to)
     {
         foreach (var a in story.Acceptance ?? []) if (a.Id == from) a.Id = to;
-        foreach (var t in story.Tasks ?? []) Replace(t.Covers, from, to);
-        foreach (var w in Work(doc)) Replace(w.Covers, $"{story.Id}/{from}", $"{story.Id}/{to}");
+        foreach (var t in doc.Tasks ?? []) Replace(t.Covers, Chain.Key(story.Id, from), Chain.Key(story.Id, to));
     }
 
     /// <summary>A free id like "REQ-035" built from a prefix and the ids already taken.</summary>
