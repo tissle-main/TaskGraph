@@ -248,6 +248,53 @@
             }
         </div>
     }
+    else if (Node is not null && Document is not null)
+    {
+        var (kind, id) = Node.IndexOf(':') is var i and >= 0 ? (Node[..i], Node[(i + 1)..]) : (Node, "");
+        var work = (Document.Stories ?? []).SelectMany(st => (st.Tasks ?? []).Cast<WorkItem>().Prepend(st).Select(w => (Story: st, Item: w))).ToList();
+        @if (kind == "cap")
+        {
+            var cap = Document.Capabilities?.FirstOrDefault(c => c.Id == id);
+            <div>
+                <p class="tid">Можливість</p>
+                <h3><code>@id</code></h3>
+                <p class="body">@(cap?.Description ?? "Не оголошена в capabilities.")</p>
+            </div>
+            @ItemChips("Дає", work.Where(w => w.Item.Provides?.Contains(id) == true).Select(w => w.Item.Id!), "d", "Ніхто не дає: роботи, що її потребують, не почнуться")
+            @ItemChips("Потребують", work.Where(w => w.Item.Requires?.Contains(id) == true).Select(w => w.Item.Id!), "u", "Ніхто не потребує")
+            @ItemChips("Можуть почати з тестовою заміною", work.Where(w => w.Item.SoftRequires?.Contains(id) == true).Select(w => w.Item.Id!), "x", null)
+        }
+        else if (kind == "dec")
+        {
+            var dec = Document.Decisions?.FirstOrDefault(d => d.Id == id);
+            <div>
+                <p class="tid">Рішення @id@(dec?.Owner is { } o ? $" · вирішує {o}" : "")</p>
+                <h3>@dec?.Question</h3>
+                @if (dec?.Description is { } d) { <p class="body">@d</p> }
+                @if (dec?.Options is { Count: > 0 } opts)
+                {
+                    <h4>Варіанти</h4>
+                    <ul class="opts">@foreach (var opt in opts) { <li>@opt</li> }</ul>
+                }
+                <p class="meta">@if (dec?.IsOpen != false) { <b>Ще не ухвалено.</b> } else { <span>Ухвалено: <b>@dec.Choice</b></span> }</p>
+            </div>
+            @ItemChips("Чекають на нього", work.Where(w => w.Item.Decisions?.Contains(id) == true).Select(w => w.Item.Id!), "x", "Ніхто не чекає")
+        }
+        else if (kind == "ac")
+        {
+            var slash = id.IndexOf('/');
+            var (storyId, acId) = slash >= 0 ? (id[..slash], id[(slash + 1)..]) : (id, "");
+            var story = Document.Stories?.FirstOrDefault(st => st.Id == storyId);
+            var ac = story?.Acceptance?.FirstOrDefault(a => a.Id == acId);
+            <div>
+                <p class="tid">Критерій приймання @acId · історія @storyId</p>
+                <h3>@story?.Title</h3>
+                <p class="body">@ac?.Text</p>
+            </div>
+            @ItemChips("Історія", storyId is { Length: > 0 } ? [storyId] : [], "u", null)
+            @ItemChips("Закривають замість історії", work.Where(w => w.Item.Covers?.Any(c => c == id || (w.Story.Id == storyId && w.Item != w.Story && c == acId)) == true).Select(w => w.Item.Id!), "d", null)
+        }
+    }
     else
     {
         <p class="none">Виберіть історію чи задачу на діаграмі.</p>
@@ -259,6 +306,9 @@
     [Parameter] public TaskGraphDocument? Document { get; set; }
     [Parameter] public string? Focus { get; set; }
     [Parameter] public string? Requirement { get; set; }
+
+    /// <summary>"cap:session", "dec:DEC-02" or "ac:US-08/AC-3" chosen on the links graph.</summary>
+    [Parameter] public string? Node { get; set; }
     [Parameter] public IReadOnlySet<string>? Highlight { get; set; }
     [Parameter] public EventCallback<string> OnSelect { get; set; }
     [Parameter] public EventCallback<string> OnRequirement { get; set; }
@@ -309,4 +359,22 @@
         return sentence + ".";
     }
 
+
+    private RenderFragment ItemChips(string title, IEnumerable<string> ids, string style, string? none) => __builder =>
+    {
+        var list = ids.Distinct().ToList();
+        if (list.Count == 0 && none is null) return;
+        <div>
+            <h4>@(list.Count == 0 ? none : $"{title} · {list.Count}")</h4>
+            @if (list.Count > 0)
+            {
+                <div class="chips">
+                    @foreach (var x in list)
+                    {
+                        <button class="chip @style" @onclick="() => OnSelect.InvokeAsync(x)">@x</button>
+                    }
+                </div>
+            }
+        </div>
+    };
 }
