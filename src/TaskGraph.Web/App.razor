@@ -138,7 +138,7 @@
                 <button class="nav" @onclick="() => Go(Current with { Tab = View.EditorTab })" title="Відкрити в редакторі">Редагувати</button>
                 <button class="close" @onclick="Close" title="Закрити (Esc)" aria-label="Закрити панель">×</button>
             </div>
-            <DetailPanel Plan="Plan" Document="Doc" Focus="@Focus" Requirement="@(string.IsNullOrEmpty(requirement) ? null : requirement)"
+            <DetailPanel Plan="Plan" Document="Doc" Focus="@Focus" Requirement="@(string.IsNullOrEmpty(requirement) ? null : requirement)" Node="@PanelNode"
                          Highlight="Highlight" OnSelect="Select" OnRequirement="r => Go(new View(null, r, tab))" />
             @if (tab == View.PlanTab)
             {
@@ -180,7 +180,11 @@
     private string? Focus => string.IsNullOrEmpty(requirement) ? pinned : null;
 
     // The side panel opens when a story or task is clicked or a requirement is chosen.
-    private bool SideOpen => Focus is not null || !string.IsNullOrEmpty(requirement);
+    private bool SideOpen => Focus is not null || !string.IsNullOrEmpty(requirement) || PanelNode is not null;
+
+    /// <summary>A capability, decision or criterion chosen on the links graph also opens the panel.</summary>
+    private string? PanelNode => Focus is null && string.IsNullOrEmpty(requirement) && node is { } n
+        && (n.StartsWith("cap:", StringComparison.Ordinal) || n.StartsWith("dec:", StringComparison.Ordinal) || n.StartsWith("ac:", StringComparison.Ordinal)) ? n : null;
 
     /// <summary>The selected object as "item:US-08", "req:REQ-016", "cap:session", "dec:DEC-01" or "project".</summary>
     private string? GraphKey => Focus is { } f ? $"item:{f}" : !string.IsNullOrEmpty(requirement) ? $"req:{requirement}" : node;
