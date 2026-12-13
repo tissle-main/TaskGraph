@@ -26,13 +26,20 @@ public static partial class Validator
             var path = $"requirements[{i}]";
             if (CheckId(req.Id, path, d) && !reqIds.Add(req.Id!)) d.Error("duplicate-id", $"Вимогу {req.Id} оголошено двічі.", path);
             if (string.IsNullOrWhiteSpace(req.Title)) d.Error("required", "Потрібна назва вимоги.", path + ".title");
+            RequirementRules.Check(req, path, d);
         }
+        foreach (var (req, i) in (doc.Requirements ?? []).Select((r, i) => (r, i)))
+            foreach (var r in req.Related ?? [])
+                if (!reqIds.Contains(r) || r == req.Id)
+                    d.Error("unknown-requirement", r == req.Id ? "Вимога не може бути пов'язана сама з собою." : $"Пов'язаної вимоги {r} немає в requirements.", $"requirements[{i}].related");
+        var usedRequirements = new HashSet<string>();
 
         var declared = Declare(doc.Capabilities, "capabilities", d, c => c.Id, c => c.Description, "опис можливості");
         var decisions = Declare(doc.Decisions, "decisions", d, x => x.Id, x => x.Question, "питання (question)");
 
         void CheckRequirements(List<string>? refs, string path)
         {
+            usedRequirements.UnionWith(refs ?? []);
             if (reqIds.Count == 0) return;
             foreach (var r in refs ?? [])
                 if (!reqIds.Contains(r)) d.Error("unknown-requirement", $"Вимогу {r} не оголошено в requirements.", path);
@@ -177,6 +184,10 @@ public static partial class Validator
                 if (cap.Id is { } id && !providers.ContainsKey(id) && !used.Contains(id))
                     d.Warning("unused-capability", $"«{id}» ніхто не дає й не потребує.", $"capabilities[{i}]");
         }
+
+        foreach (var (req, i) in (doc.Requirements ?? []).Select((r, i) => (r, i)))
+            if (req.Id is { } id && RequirementRules.MustBeImplemented(req) && !usedRequirements.Contains(id))
+                d.Warning("unimplemented-requirement", $"Вимогу {id} не реалізує жодна історія чи задача.", $"requirements[{i}]");
 
         foreach (var (x, i) in (doc.Decisions ?? []).Select((x, i) => (x, i)))
             if (x.Id is { } id && !usedDecisions.Contains(id))

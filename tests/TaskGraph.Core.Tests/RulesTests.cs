@@ -212,6 +212,58 @@ public class RulesTests
         Assert.Equal(["Тести зелені в CI"], r.Document!.DefinitionOfDone!.ToArray());
     }
 
+    [Theory]
+    [InlineData("{ id: R-1, title: R, kind: epic }", "bad-kind")]
+    [InlineData("{ id: R-1, title: R, kind: user, who: Користувач }", "required")]
+    [InlineData("{ id: R-1, title: R, kind: nonfunctional, quality: speed, target: 1 s }", "bad-value")]
+    [InlineData("{ id: R-1, title: R, kind: user, who: Користувач, can: Увійти, quality: security }", "requirement-field")]
+    [InlineData("{ id: R-1, title: R, goal: Менше суперечок }", "requirement-field")]
+    [InlineData("{ id: R-1, title: R, kind: constraint, text: Лише .NET, category: computation }", "bad-value")]
+    [InlineData("{ id: R-1, title: R, kind: interface, parties: A → B }", "required")]
+    [InlineData("{ id: R-1, title: R, kind: functional, text: Система повинна…, related: [R-9] }", "unknown-requirement")]
+    [InlineData("{ id: R-1, title: R, kind: functional, text: Система повинна…, related: [R-1] }", "unknown-requirement")]
+    public void RequirementKindDecidesItsFields(string requirement, string expectedCode)
+    {
+        var r = Load("  - { id: S, title: S, requirements: [R-1] }", "requirements:\n  - " + requirement);
+        Assert.Equal(expectedCode, FirstError(r));
+    }
+
+    [Fact]
+    public void EveryKindAcceptsItsTemplate()
+    {
+        const string reqs = """
+            requirements:
+              - { id: B-1, title: B, kind: business, goal: Без суперечок за кімнати, metric: Подвійні бронювання, target: "0", scope_out: Паркінг }
+              - { id: U-1, title: U, kind: user, who: Користувач, can: Забронювати кімнату, conditions: Після входу }
+              - { id: F-1, title: F, kind: functional, ears: event, text: "Коли…, система повинна…", verification: test, fit_criterion: Відмова }
+              - { id: N-1, title: N, kind: nonfunctional, quality: performance, measure: Час, method: Тест, target: 1 с, minimum: 2 с, applies_to: Бронювання }
+              - { id: C-1, title: C, kind: constraint, category: technology, text: Лише .NET, consequences: Без Java }
+              - { id: R-1, title: R, kind: business_rule, category: computation, text: Сума, formula: ціна × хвилини, applies_to: Оплата }
+              - { id: I-1, title: I, kind: interface, parties: A → B, channel: file, format: CSV, fields: [сума], frequency: Щодня, on_error: Порожній файл }
+              - { id: T-1, title: T, kind: transition, text: Перенести, done_condition: Розбіжностей 0, when: До запуску, after: Видалити }
+              - { id: G-1, title: G, priority: must, owner: PO, rationale: Бо так, source: Зустріч }
+            """;
+        var r = Load("  - { id: S, title: S, requirements: [U-1, F-1, N-1, R-1, I-1, T-1, G-1] }", reqs);
+        Assert.True(r.Success, string.Join("\n", r.Diagnostics.Items));
+        Assert.Empty(r.Diagnostics.Warnings);
+    }
+
+    [Fact]
+    public void RequirementNobodyImplementsIsAWarningExceptBusinessAndConstraint()
+    {
+        const string reqs = """
+            requirements:
+              - { id: U-1, title: U, kind: user, who: Користувач, can: Увійти }
+              - { id: B-1, title: B, kind: business, goal: Ціль }
+              - { id: C-1, title: C, kind: constraint, text: Лише .NET }
+            """;
+        var r = Load("  - { id: S, title: S }", reqs);
+        Assert.True(r.Success);
+        var w = r.Diagnostics.Warnings.Single();
+        Assert.Equal("unimplemented-requirement", w.Code);
+        Assert.Equal("requirements[0]", w.Path);
+    }
+
     [Fact]
     public void UnusedCapabilityIsAWarning()
     {

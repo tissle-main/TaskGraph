@@ -31,7 +31,7 @@
       }
     },
     "requirements": {
-      "description": "Необов'язковий перелік вимог, на які посилаються історії й задачі.",
+      "description": "Необов'язковий перелік вимог. Вид (kind) визначає поля вимоги.",
       "type": "array",
       "items": {
         "type": "object",
@@ -48,10 +48,1500 @@
             "type": "string",
             "minLength": 1
           },
+          "kind": {
+            "enum": [
+              "business",
+              "user",
+              "functional",
+              "nonfunctional",
+              "constraint",
+              "business_rule",
+              "interface",
+              "transition"
+            ],
+            "description": "Вид вимоги; від нього залежить, які поля вона має."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Повне формулювання вимоги."
+          },
           "source": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "description": "Звідки вимога: людина, документ, закон, зустріч."
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Навіщо; що станеться без неї."
+          },
+          "priority": {
+            "enum": [
+              "must",
+              "should",
+              "could",
+              "wont"
+            ],
+            "description": "Must, Should, Could, Won't."
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Хто вирішує, що означає вимога."
+          },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "uniqueItems": true,
+            "description": "Інші вимоги, з яких ця випливає або з якими пов'язана."
+          },
+          "after": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Що буде після переходу."
+          },
+          "applies_to": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Де діє."
+          },
+          "can": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Що може зробити."
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Обмеження: technology, law, standard, budget, organization; бізнес-правило: constraint, computation, inference, permission."
+          },
+          "channel": {
+            "enum": [
+              "file",
+              "api",
+              "queue",
+              "event",
+              "email"
+            ],
+            "description": "Спосіб обміну."
+          },
+          "conditions": {
+            "type": "string",
+            "minLength": 1,
+            "description": "За яких умов."
+          },
+          "consequences": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Що обмеження виключає."
+          },
+          "done_condition": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Коли перехід завершено."
+          },
+          "ears": {
+            "enum": [
+              "always",
+              "event",
+              "state",
+              "unwanted",
+              "optional"
+            ],
+            "description": "Шаблон EARS: завжди, на подію, у стані, небажана ситуація, для функції."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Поля даних."
+          },
+          "fit_criterion": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Конкретна перевірка, що вимогу виконано."
+          },
+          "format": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Формат: CSV, JSON…"
+          },
+          "formula": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Формула для правила-розрахунку."
+          },
+          "frequency": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Як часто."
+          },
+          "goal": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Що має змінитися для бізнесу."
+          },
+          "measure": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Що вимірюємо."
+          },
+          "method": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Як вимірюємо."
+          },
+          "metric": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Як виміряти результат."
+          },
+          "minimum": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Мінімально прийнятне значення."
+          },
+          "on_error": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Що при збої."
+          },
+          "parties": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Хто обмінюється: «система → бухгалтерська програма»."
+          },
+          "quality": {
+            "enum": [
+              "performance",
+              "reliability",
+              "security",
+              "usability",
+              "availability",
+              "maintainability",
+              "portability",
+              "compatibility"
+            ],
+            "description": "Атрибут якості (ISO 25010)."
+          },
+          "scope_out": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Що не входить."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Значення, якого треба досягти."
+          },
+          "verification": {
+            "enum": [
+              "test",
+              "inspection",
+              "demonstration",
+              "analysis"
+            ],
+            "description": "Як перевіряють."
+          },
+          "when": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Коли виконати."
+          },
+          "who": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Хто: роль чи вид користувача."
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "not": {
+                "required": [
+                  "kind"
+                ]
+              }
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "after"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "applies_to"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "can"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "category"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "channel"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "conditions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "consequences"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "done_condition"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "ears"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fields"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fit_criterion"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "format"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "formula"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "frequency"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "goal"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "measure"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "method"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "metric"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "minimum"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "on_error"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "parties"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "quality"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "scope_out"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "target"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "verification"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "when"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "who"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "business"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "after"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "applies_to"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "can"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "category"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "channel"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "conditions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "consequences"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "done_condition"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "ears"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fields"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fit_criterion"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "format"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "formula"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "frequency"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "measure"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "method"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "minimum"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "on_error"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "parties"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "quality"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "verification"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "when"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "who"
+                    ]
+                  }
+                ]
+              },
+              "required": [
+                "goal"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "user"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "after"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "applies_to"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "category"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "channel"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "consequences"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "done_condition"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "ears"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fields"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fit_criterion"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "format"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "formula"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "frequency"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "goal"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "measure"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "method"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "metric"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "minimum"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "on_error"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "parties"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "quality"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "scope_out"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "target"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "verification"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "when"
+                    ]
+                  }
+                ]
+              },
+              "required": [
+                "who",
+                "can"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "functional"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "after"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "applies_to"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "can"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "category"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "channel"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "conditions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "consequences"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "done_condition"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fields"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "format"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "formula"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "frequency"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "goal"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "measure"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "method"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "metric"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "minimum"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "on_error"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "parties"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "quality"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "scope_out"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "target"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "when"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "who"
+                    ]
+                  }
+                ]
+              },
+              "required": [
+                "text"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "nonfunctional"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "after"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "can"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "category"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "channel"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "conditions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "consequences"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "done_condition"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "ears"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fields"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fit_criterion"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "format"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "formula"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "frequency"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "goal"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "metric"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "on_error"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "parties"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "scope_out"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "verification"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "when"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "who"
+                    ]
+                  }
+                ]
+              },
+              "required": [
+                "quality",
+                "target"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "constraint"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "after"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "applies_to"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "can"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "channel"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "conditions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "done_condition"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "ears"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fields"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fit_criterion"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "format"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "formula"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "frequency"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "goal"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "measure"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "method"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "metric"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "minimum"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "on_error"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "parties"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "quality"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "scope_out"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "target"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "verification"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "when"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "who"
+                    ]
+                  }
+                ]
+              },
+              "required": [
+                "text"
+              ],
+              "properties": {
+                "category": {
+                  "enum": [
+                    "technology",
+                    "law",
+                    "standard",
+                    "budget",
+                    "organization"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "business_rule"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "after"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "can"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "channel"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "conditions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "consequences"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "done_condition"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "ears"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fields"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fit_criterion"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "format"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "frequency"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "goal"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "measure"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "method"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "metric"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "minimum"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "on_error"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "parties"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "quality"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "scope_out"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "target"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "verification"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "when"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "who"
+                    ]
+                  }
+                ]
+              },
+              "required": [
+                "text"
+              ],
+              "properties": {
+                "category": {
+                  "enum": [
+                    "constraint",
+                    "computation",
+                    "inference",
+                    "permission"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "interface"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "after"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "applies_to"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "can"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "category"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "conditions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "consequences"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "done_condition"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "ears"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fit_criterion"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "formula"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "goal"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "measure"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "method"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "metric"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "minimum"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "quality"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "scope_out"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "target"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "verification"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "when"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "who"
+                    ]
+                  }
+                ]
+              },
+              "anyOf": [
+                {
+                  "required": [
+                    "fields"
+                  ]
+                },
+                {
+                  "required": [
+                    "format"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "transition"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "applies_to"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "can"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "category"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "channel"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "conditions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "consequences"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "ears"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fields"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fit_criterion"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "format"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "formula"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "frequency"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "goal"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "measure"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "method"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "metric"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "minimum"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "on_error"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "parties"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "quality"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "scope_out"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "target"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "verification"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "who"
+                    ]
+                  }
+                ]
+              },
+              "required": [
+                "text",
+                "done_condition"
+              ]
+            }
+          }
+        ]
       }
     },
     "capabilities": {

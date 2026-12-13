@@ -31,11 +31,68 @@ public sealed class ProjectInfo
     public string? Description { get; set; }
 }
 
+/// <summary>
+/// A requirement. Kind says what it is about and which fields describe it (spec: "Вимоги"):
+/// a business goal is measured by a result, a functional requirement by a test, a non-functional one by a number.
+/// </summary>
 public sealed class Requirement
 {
+    public const string Business = "business", User = "user", Functional = "functional", NonFunctional = "nonfunctional",
+        Constraint = "constraint", BusinessRule = "business_rule", Interface = "interface", Transition = "transition";
+
+    // Common to every kind.
     public string? Id { get; set; }
     public string? Title { get; set; }
+    public string? Kind { get; set; }
+    public string? Text { get; set; }
     public string? Source { get; set; }
+    public string? Rationale { get; set; }
+    public string? Priority { get; set; }
+    public string? Owner { get; set; }
+    public List<string>? Related { get; set; }
+
+    // Business: what changes for the business and how it is measured.
+    public string? Goal { get; set; }
+    public string? Metric { get; set; }
+    public string? ScopeOut { get; set; }
+
+    // Business and non-functional: the value to reach.
+    public string? Target { get; set; }
+
+    // User: who can do what, under which conditions.
+    public string? Who { get; set; }
+    public string? Can { get; set; }
+    public string? Conditions { get; set; }
+
+    // Functional: EARS pattern and how it is verified.
+    public string? Ears { get; set; }
+    public string? Verification { get; set; }
+    public string? FitCriterion { get; set; }
+
+    // Non-functional: quality attribute, what and how it is measured.
+    public string? Quality { get; set; }
+    public string? Measure { get; set; }
+    public string? Method { get; set; }
+    public string? Minimum { get; set; }
+    public string? AppliesTo { get; set; }
+
+    // Constraint and business rule.
+    public string? Category { get; set; }
+    public string? Consequences { get; set; }
+    public string? Formula { get; set; }
+
+    // Interface or data.
+    public string? Parties { get; set; }
+    public string? Channel { get; set; }
+    public string? Format { get; set; }
+    public List<string>? Fields { get; set; }
+    public string? Frequency { get; set; }
+    public string? OnError { get; set; }
+
+    // Transition.
+    public string? DoneCondition { get; set; }
+    public string? When { get; set; }
+    public string? After { get; set; }
 }
 
 public sealed class Capability
