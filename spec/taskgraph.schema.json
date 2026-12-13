@@ -1,37 +1,393 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/tissle-main/TaskGraph/spec/taskgraph.schema.json",
-  "title": "taskgraph/1",
-  "description": "User Stories, їхні задачі й те, що задачі дають і чого потребують. Ні дат, ні тривалостей: порядок виконання обчислюється.",
+  "title": "taskgraph/2",
+  "description": "Ланцюг проєкту: бачення → User Stories → критерії приймання → задачі, поряд — вимоги. Ні дат, ні статусу: стан береться з git.",
   "type": "object",
   "required": [
     "format",
-    "project",
+    "vision",
     "stories"
   ],
   "additionalProperties": false,
   "properties": {
     "format": {
-      "const": "taskgraph/1"
+      "const": "taskgraph/2"
     },
-    "project": {
+    "vision": {
       "type": "object",
       "required": [
-        "name"
+        "product",
+        "roles"
       ],
       "additionalProperties": false,
       "properties": {
-        "name": {
+        "product": {
           "type": "string",
           "minLength": 1
         },
-        "description": {
-          "type": "string"
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "problem": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "out_of_scope": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "needs": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "goals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "text"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "measure": {
+                "type": "string",
+                "minLength": 1
+              },
+              "priority": {
+                "enum": [
+                  "must",
+                  "should",
+                  "could"
+                ],
+                "description": "must — без цього продукт не має сенсу; should — важливо, але реліз можливий без цього; could — якщо лишиться час."
+              }
+            }
+          },
+          "uniqueItems": true
+        }
+      },
+      "description": "Бачення продукту: корінь ланцюга."
+    },
+    "glossary": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "term",
+          "means"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "term": {
+            "type": "string",
+            "minLength": 1
+          },
+          "means": {
+            "type": "string",
+            "minLength": 1
+          },
+          "not": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true,
+            "description": "Слова, які не вживають як синоніми терміна."
+          }
+        }
+      },
+      "uniqueItems": true
+    },
+    "scope": {
+      "type": "object",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {
+        "later": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true,
+          "description": "Цілі, відкладені на потім."
         }
       }
     },
     "requirements": {
-      "description": "Необов'язковий перелік вимог. Вид (kind) визначає поля вимоги.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "kind": {
+            "enum": [
+              "functional",
+              "quality",
+              "constraint",
+              "interface"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "priority": {
+            "enum": [
+              "must",
+              "should",
+              "could"
+            ],
+            "description": "must — без цього продукт не має сенсу; should — важливо, але реліз можливий без цього; could — якщо лишиться час."
+          },
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "uniqueItems": true
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Лише для quality: число чи умова, яку можна виміряти."
+          }
+        },
+        "description": "Вимога: правило, що стосується кількох історій або обіцяне ззовні; наскрізна якість; обмеження; інтерфейс.",
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "functional"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "id": {
+                  "pattern": "^REQ-"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "quality"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "id": {
+                  "pattern": "^NFR-"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "constraint"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "id": {
+                  "pattern": "^CON-"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "interface"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "id": {
+                  "pattern": "^INT-"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "quality"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "target"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "target"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "uniqueItems": true
+    },
+    "stories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "as",
+          "want",
+          "acceptance"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1
+          },
+          "as": {
+            "$ref": "#/$defs/id",
+            "description": "Роль із vision.roles."
+          },
+          "want": {
+            "type": "string",
+            "minLength": 1
+          },
+          "so_that": {
+            "type": "string",
+            "minLength": 1
+          },
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "uniqueItems": true
+          },
+          "acceptance": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "text"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/id"
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "checks": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "uniqueItems": true,
+                  "description": "Вимоги, які перевіряє критерій."
+                }
+              }
+            },
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "uniqueItems": true
+          }
+        },
+        "description": "User Story: що і навіщо; веде власник."
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    },
+    "tasks": {
       "type": "array",
       "items": {
         "type": "object",
@@ -48,1526 +404,53 @@
             "type": "string",
             "minLength": 1
           },
-          "kind": {
-            "enum": [
-              "business",
-              "user",
-              "functional",
-              "nonfunctional",
-              "constraint",
-              "business_rule",
-              "interface",
-              "transition"
-            ],
-            "description": "Вид вимоги; від нього залежить, які поля вона має."
+          "covers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"
+            },
+            "uniqueItems": true,
+            "description": "Критерії приймання: US-08/AC-2."
           },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Повне формулювання вимоги."
-          },
-          "source": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Звідки вимога: людина, документ, закон, зустріч."
-          },
-          "rationale": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Навіщо; що станеться без неї."
-          },
-          "priority": {
-            "enum": [
-              "must",
-              "should",
-              "could",
-              "wont"
-            ],
-            "description": "Must, Should, Could, Won't."
-          },
-          "owner": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Хто вирішує, що означає вимога."
-          },
-          "related": {
+          "requirements": {
             "type": "array",
             "items": {
               "$ref": "#/$defs/id"
             },
-            "uniqueItems": true,
-            "description": "Інші вимоги, з яких ця випливає або з якими пов'язана."
+            "uniqueItems": true
           },
-          "after": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Що буде після переходу."
+          "dod": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "uniqueItems": true
           },
-          "applies_to": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Де діє."
-          },
-          "can": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Що може зробити."
-          },
-          "category": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Обмеження: technology, law, standard, budget, organization; бізнес-правило: constraint, computation, inference, permission."
-          },
-          "channel": {
-            "enum": [
-              "file",
-              "api",
-              "queue",
-              "event",
-              "email"
-            ],
-            "description": "Спосіб обміну."
-          },
-          "conditions": {
-            "type": "string",
-            "minLength": 1,
-            "description": "За яких умов."
-          },
-          "consequences": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Що обмеження виключає."
-          },
-          "done_condition": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Коли перехід завершено."
-          },
-          "ears": {
-            "enum": [
-              "always",
-              "event",
-              "state",
-              "unwanted",
-              "optional"
-            ],
-            "description": "Шаблон EARS: завжди, на подію, у стані, небажана ситуація, для функції."
-          },
-          "fields": {
+          "steps": {
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1
+            }
+          },
+          "done_when": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
             },
-            "description": "Поля даних."
-          },
-          "fit_criterion": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Конкретна перевірка, що вимогу виконано."
-          },
-          "format": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Формат: CSV, JSON…"
-          },
-          "formula": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Формула для правила-розрахунку."
-          },
-          "frequency": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Як часто."
-          },
-          "goal": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Що має змінитися для бізнесу."
-          },
-          "measure": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Що вимірюємо."
-          },
-          "method": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Як вимірюємо."
-          },
-          "metric": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Як виміряти результат."
-          },
-          "minimum": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Мінімально прийнятне значення."
-          },
-          "on_error": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Що при збої."
-          },
-          "parties": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Хто обмінюється: «система → бухгалтерська програма»."
-          },
-          "quality": {
-            "enum": [
-              "performance",
-              "reliability",
-              "security",
-              "usability",
-              "availability",
-              "maintainability",
-              "portability",
-              "compatibility"
-            ],
-            "description": "Атрибут якості (ISO 25010)."
-          },
-          "scope_out": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Що не входить."
-          },
-          "target": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Значення, якого треба досягти."
-          },
-          "verification": {
-            "enum": [
-              "test",
-              "inspection",
-              "demonstration",
-              "analysis"
-            ],
-            "description": "Як перевіряють."
-          },
-          "when": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Коли виконати."
-          },
-          "who": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Хто: роль чи вид користувача."
+            "uniqueItems": true
           }
         },
-        "allOf": [
-          {
-            "if": {
-              "not": {
-                "required": [
-                  "kind"
-                ]
-              }
-            },
-            "then": {
-              "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "after"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "applies_to"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "can"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "category"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "channel"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "conditions"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "consequences"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "done_condition"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "ears"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fields"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fit_criterion"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "format"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "formula"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "frequency"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "goal"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "measure"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "method"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "metric"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "minimum"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "on_error"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "parties"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "quality"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "scope_out"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "target"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "verification"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "when"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "who"
-                    ]
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "kind": {
-                  "const": "business"
-                }
-              },
-              "required": [
-                "kind"
-              ]
-            },
-            "then": {
-              "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "after"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "applies_to"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "can"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "category"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "channel"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "conditions"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "consequences"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "done_condition"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "ears"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fields"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fit_criterion"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "format"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "formula"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "frequency"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "measure"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "method"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "minimum"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "on_error"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "parties"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "quality"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "verification"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "when"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "who"
-                    ]
-                  }
-                ]
-              },
-              "required": [
-                "goal"
-              ]
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "kind": {
-                  "const": "user"
-                }
-              },
-              "required": [
-                "kind"
-              ]
-            },
-            "then": {
-              "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "after"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "applies_to"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "category"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "channel"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "consequences"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "done_condition"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "ears"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fields"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fit_criterion"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "format"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "formula"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "frequency"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "goal"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "measure"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "method"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "metric"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "minimum"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "on_error"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "parties"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "quality"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "scope_out"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "target"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "verification"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "when"
-                    ]
-                  }
-                ]
-              },
-              "required": [
-                "who",
-                "can"
-              ]
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "kind": {
-                  "const": "functional"
-                }
-              },
-              "required": [
-                "kind"
-              ]
-            },
-            "then": {
-              "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "after"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "applies_to"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "can"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "category"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "channel"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "conditions"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "consequences"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "done_condition"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fields"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "format"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "formula"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "frequency"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "goal"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "measure"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "method"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "metric"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "minimum"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "on_error"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "parties"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "quality"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "scope_out"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "target"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "when"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "who"
-                    ]
-                  }
-                ]
-              },
-              "required": [
-                "text"
-              ]
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "kind": {
-                  "const": "nonfunctional"
-                }
-              },
-              "required": [
-                "kind"
-              ]
-            },
-            "then": {
-              "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "after"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "can"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "category"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "channel"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "conditions"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "consequences"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "done_condition"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "ears"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fields"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fit_criterion"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "format"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "formula"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "frequency"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "goal"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "metric"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "on_error"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "parties"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "scope_out"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "verification"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "when"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "who"
-                    ]
-                  }
-                ]
-              },
-              "required": [
-                "quality",
-                "target"
-              ]
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "kind": {
-                  "const": "constraint"
-                }
-              },
-              "required": [
-                "kind"
-              ]
-            },
-            "then": {
-              "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "after"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "applies_to"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "can"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "channel"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "conditions"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "done_condition"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "ears"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fields"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fit_criterion"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "format"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "formula"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "frequency"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "goal"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "measure"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "method"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "metric"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "minimum"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "on_error"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "parties"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "quality"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "scope_out"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "target"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "verification"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "when"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "who"
-                    ]
-                  }
-                ]
-              },
-              "required": [
-                "text"
-              ],
-              "properties": {
-                "category": {
-                  "enum": [
-                    "technology",
-                    "law",
-                    "standard",
-                    "budget",
-                    "organization"
-                  ]
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "kind": {
-                  "const": "business_rule"
-                }
-              },
-              "required": [
-                "kind"
-              ]
-            },
-            "then": {
-              "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "after"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "can"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "channel"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "conditions"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "consequences"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "done_condition"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "ears"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fields"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fit_criterion"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "format"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "frequency"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "goal"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "measure"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "method"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "metric"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "minimum"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "on_error"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "parties"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "quality"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "scope_out"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "target"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "verification"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "when"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "who"
-                    ]
-                  }
-                ]
-              },
-              "required": [
-                "text"
-              ],
-              "properties": {
-                "category": {
-                  "enum": [
-                    "constraint",
-                    "computation",
-                    "inference",
-                    "permission"
-                  ]
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "kind": {
-                  "const": "interface"
-                }
-              },
-              "required": [
-                "kind"
-              ]
-            },
-            "then": {
-              "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "after"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "applies_to"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "can"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "category"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "conditions"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "consequences"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "done_condition"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "ears"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fit_criterion"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "formula"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "goal"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "measure"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "method"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "metric"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "minimum"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "quality"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "scope_out"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "target"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "verification"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "when"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "who"
-                    ]
-                  }
-                ]
-              },
-              "anyOf": [
-                {
-                  "required": [
-                    "fields"
-                  ]
-                },
-                {
-                  "required": [
-                    "format"
-                  ]
-                }
-              ]
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "kind": {
-                  "const": "transition"
-                }
-              },
-              "required": [
-                "kind"
-              ]
-            },
-            "then": {
-              "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "applies_to"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "can"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "category"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "channel"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "conditions"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "consequences"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "ears"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fields"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "fit_criterion"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "format"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "formula"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "frequency"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "goal"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "measure"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "method"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "metric"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "minimum"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "on_error"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "parties"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "quality"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "scope_out"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "target"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "verification"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "who"
-                    ]
-                  }
-                ]
-              },
-              "required": [
-                "text",
-                "done_condition"
-              ]
-            }
-          }
-        ]
-      }
-    },
-    "capabilities": {
-      "description": "Необов'язковий перелік можливостей з описом. Якщо він є, кожна назва в provides, requires і soft_requires має бути в ньому.",
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "id",
-          "description"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "$ref": "#/$defs/id"
-          },
-          "description": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Одне речення: що саме отримує той, хто потребує цю можливість."
-          }
-        }
-      }
+        "description": "Задача: як це зробити; одна задача — одна гілка — один PR."
+      },
+      "uniqueItems": true
     },
     "decisions": {
-      "description": "Рішення, яких немає у вимогах і які мають ухвалити люди. Задача посилається на рішення полем decisions.",
       "type": "array",
       "items": {
         "type": "object",
@@ -1590,305 +473,51 @@
               "type": "string",
               "minLength": 1
             },
-            "description": "Варіанти, з яких вибирають."
+            "uniqueItems": true
           },
           "owner": {
             "type": "string",
-            "minLength": 1,
-            "description": "Хто ухвалює рішення: роль або людина."
+            "minLength": 1
           },
           "decision": {
             "type": "string",
             "minLength": 1,
-            "description": "Ухвалене рішення. Поки його немає, рішення відкрите."
+            "description": "Ухвалений варіант; поки поля немає, рішення відкрите."
           },
           "description": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           }
         }
-      }
+      },
+      "uniqueItems": true
     },
     "definition_of_done": {
-      "description": "Definition of Done, спільний для всіх історій: історія готова, коли виконано її критерії приймання і ці умови.",
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
-      }
-    },
-    "stories": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "$ref": "#/$defs/story"
-      }
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "uniqueItems": true
     }
   },
   "$defs": {
     "id": {
       "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
-    },
-    "story": {
-      "type": "object",
-      "required": [
-        "id",
-        "title"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/id"
-        },
-        "title": {
-          "type": "string",
-          "minLength": 1
-        },
-        "kind": {
-          "description": "story — User Story (за замовчуванням); technical — технічна робота поза історіями.",
-          "enum": [
-            "story",
-            "technical"
-          ]
-        },
-        "owner": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Власник: вирішує, що означає історія і що вона дає іншим; погоджує зміни."
-        },
-        "as": {
-          "type": "string",
-          "description": "Як <роль>"
-        },
-        "want": {
-          "type": "string",
-          "description": "я хочу <дія>"
-        },
-        "so_that": {
-          "type": "string",
-          "description": "щоб <цінність>"
-        },
-        "description": {
-          "type": "string"
-        },
-        "requirements": {
-          "description": "Ідентифікатори вимог, які реалізує історія.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/id"
-          },
-          "uniqueItems": true
-        },
-        "acceptance": {
-          "description": "Критерії приймання. Історія закриває їх сама; окрема задача може взяти частину (covers).",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "id",
-              "text"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "id": {
-                "$ref": "#/$defs/id"
-              },
-              "text": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          }
-        },
-        "requires": {
-          "$ref": "#/$defs/names",
-          "description": "Без чого історія не може початися."
-        },
-        "soft_requires": {
-          "$ref": "#/$defs/names",
-          "description": "Без чого історія може почати з тестовою заміною."
-        },
-        "provides": {
-          "$ref": "#/$defs/names",
-          "description": "Що історія дає іншим."
-        },
-        "covers": {
-          "description": "Критерії інших історій, які закриває ця історія: US-11/AC-6.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$"
-          },
-          "uniqueItems": true
-        },
-        "decisions": {
-          "description": "Рішення, без яких історію не завершити.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/id"
-          },
-          "uniqueItems": true
-        },
-        "steps": {
-          "description": "План реалізації: що зробити, без назв класів і методів. Пише виконавець, кроки можуть змінюватися.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "tasks": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/task"
-          },
-          "description": "Окремі задачі: частина, потрібна іншим раніше; частина, яку робить інша людина; технічна робота."
-        }
-      },
-      "if": {
-        "properties": {
-          "kind": {
-            "const": "technical"
-          }
-        },
-        "required": [
-          "kind"
-        ]
-      },
-      "then": {
-        "required": [
-          "tasks"
-        ],
-        "properties": {
-          "tasks": {
-            "minItems": 1
-          }
-        },
-        "not": {
-          "anyOf": [
-            {
-              "required": [
-                "as"
-              ]
-            },
-            {
-              "required": [
-                "want"
-              ]
-            },
-            {
-              "required": [
-                "so_that"
-              ]
-            },
-            {
-              "required": [
-                "acceptance"
-              ]
-            },
-            {
-              "required": [
-                "steps"
-              ]
-            },
-            {
-              "required": [
-                "provides"
-              ]
-            },
-            {
-              "required": [
-                "requires"
-              ]
-            },
-            {
-              "required": [
-                "soft_requires"
-              ]
-            },
-            {
-              "required": [
-                "covers"
-              ]
-            },
-            {
-              "required": [
-                "decisions"
-              ]
-            }
-          ]
-        }
-      }
-    },
-    "task": {
-      "type": "object",
-      "required": [
-        "id",
-        "title"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/id"
-        },
-        "title": {
-          "type": "string",
-          "minLength": 1
-        },
-        "description": {
-          "type": "string"
-        },
-        "done_when": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Умова готовності окремої задачі: критеріїв приймання вона не має."
-        },
-        "provides": {
-          "$ref": "#/$defs/names",
-          "description": "Що задача дає іншим. У кожної можливості рівно один постачальник."
-        },
-        "requires": {
-          "$ref": "#/$defs/names",
-          "description": "Без чого задача не може початися."
-        },
-        "soft_requires": {
-          "$ref": "#/$defs/names",
-          "description": "Без чого задача може почати з тестовою заміною."
-        },
-        "covers": {
-          "description": "Критерії приймання, які закриває задача: AC-1 — своєї історії, US-08/AC-7 — іншої.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^([A-Za-z0-9][A-Za-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._-]*$"
-          },
-          "uniqueItems": true
-        },
-        "requirements": {
-          "description": "Вимоги, які стосуються саме цієї задачі (на додачу до вимог її історії).",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/id"
-          },
-          "uniqueItems": true
-        },
-        "decisions": {
-          "description": "Рішення, без яких задачу не завершити. Поки рішення відкрите, задача позначена як заблокована; на кроки це не впливає.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/id"
-          },
-          "uniqueItems": true
-        }
-      }
-    },
-    "names": {
-      "description": "Назви можливостей (capabilities): окремий простір імен, латиниця, цифри, «.», «_», «-».",
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/id"
-      },
-      "uniqueItems": true
+      "pattern": "^[A-Za-z0-9._-]+$"
     }
   }
 }
