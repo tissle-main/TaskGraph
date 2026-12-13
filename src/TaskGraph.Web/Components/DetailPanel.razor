@@ -1,44 +1,84 @@
 @namespace TaskGraph.Web.Components
-@* The selected task with its story, what it waits for and who waits for it; or the impact of a requirement. *@
+@* The selected story or task, what it waits for and who waits for it; or a requirement with its fields and impact. *@
 
 <div class="det" aria-live="polite">
-    @if (Requirement is not null && Highlight is { Count: > 0 })
+    @if (Requirement is not null)
     {
-        var stories = Plan.Stories.Where(s => s.ItemIds.Any(Highlight.Contains)).ToList();
-        var direct = Highlight.Where(id => Plan.Item(id).Source.Requirements?.Contains(Requirement) == true).ToList();
-        var steps = Highlight.Select(id => Plan.Item(id).Step).ToList();
         var req = Document?.Requirements?.FirstOrDefault(r => r.Id == Requirement);
+        var hit = Highlight ?? new HashSet<string>();
+        var stories = Plan.Stories.Where(s => s.ItemIds.Any(hit.Contains)).ToList();
+        var direct = hit.Where(id => !Plan.Item(id).IsStory && Plan.Item(id).Source.Requirements?.Contains(Requirement) == true).ToList();
         <div>
-            <h4>Якщо змінити вимогу</h4>
-            <h3>@Requirement · @req?.Title</h3>
-            <p class="meta">Перегляду потребуватимуть <b>@Highlight.Count</b> задач в <b>@stories.Count</b> історіях, кроки <b>@steps.Min()–@steps.Max()</b>.</p>
-            <p class="meta">Після зміни на цих задачах чекають ще <b>@Highlight.SelectMany(Plan.Downstream).Except(Highlight).Distinct().Count()</b> задач інших історій.</p>
+            <p class="tid">Вимога @Requirement · @RequirementText.KindName(req?.Kind)@(req?.Priority is { } pr ? $" · {RequirementText.PriorityName(pr)}" : "")</p>
+            <h3>@req?.Title</h3>
+            @if (req?.Text is { } text) { <p class="body">@text</p> }
+            @if (req is not null)
+            {
+                var filled = RequirementText.Filled(req).ToList();
+                @if (filled.Count > 0 || req.Fields is { Count: > 0 })
+                {
+                    <dl class="req-fields">
+                        @foreach (var (label, value) in filled)
+                        {
+                            <dt>@label</dt><dd>@value</dd>
+                        }
+                        @if (req.Fields is { Count: > 0 } fields)
+                        {
+                            <dt>Поля</dt><dd><ul>@foreach (var f in fields) { <li>@f</li> }</ul></dd>
+                        }
+                    </dl>
+                }
+                @if (req.Related is { Count: > 0 } related)
+                {
+                    <h5>Пов'язані вимоги:</h5>
+                    <div class="chips">
+                        @foreach (var r in related)
+                        {
+                            <button class="chip r" title="@RequirementTitle(r)" @onclick="() => OnRequirement.InvokeAsync(r)">@r</button>
+                        }
+                    </div>
+                }
+            }
         </div>
-        @if (direct.Count > 0)
+        @if (hit.Count > 0)
         {
+            var steps = hit.Select(id => Plan.Item(id).Step).ToList();
+            var waiting = hit.SelectMany(Plan.Downstream).Except(hit).Distinct().ToList();
             <div>
-                <h4>Задачі, що посилаються на вимогу напряму</h4>
+                <h4>Якщо змінити вимогу</h4>
+                <p class="meta">Перегляду потребуватимуть @Works(hit) в <b>@stories.Count</b> @Svg.Plural(stories.Count, "рядку", "рядках", "рядках"), @(steps.Min() == steps.Max() ? "крок" : "кроки") <b>@(steps.Min() == steps.Max() ? $"{steps.Min()}" : $"{steps.Min()}–{steps.Max()}")</b>.</p>
+                <p class="meta">@if (waiting.Count == 0) { <text>Більше на них ніхто не чекає.</text> } else { <text>Після зміни на них чекають ще </text>@Works(waiting)<text>.</text> }</p>
+            </div>
+            @if (direct.Count > 0)
+            {
+                <div>
+                    <h4>Задачі, що посилаються на вимогу напряму</h4>
+                    <div class="chips">
+                        @foreach (var id in direct)
+                        {
+                            <button class="chip u" @onclick="() => OnSelect.InvokeAsync(id)">@id</button>
+                        }
+                    </div>
+                </div>
+            }
+            <div>
+                <h4>Історії й групи</h4>
                 <div class="chips">
-                    @foreach (var id in direct)
+                    @foreach (var s in stories)
                     {
-                        <button class="chip u" @onclick="() => OnSelect.InvokeAsync(id)">@id</button>
+                        <button class="chip u" @onclick="() => OnSelect.InvokeAsync(s.ItemIds[0])">@s.Id</button>
                     }
                 </div>
             </div>
         }
-        <div>
-            <h4>Історії</h4>
-            <div class="chips">
-                @foreach (var s in stories)
-                {
-                    <button class="chip u" @onclick="() => OnSelect.InvokeAsync(s.ItemIds[0])">@s.Id</button>
-                }
-            </div>
-        </div>
-    }
-    else if (Requirement is not null)
-    {
-        <p class="none">Жодна історія чи задача не посилається на @Requirement.</p>
+        else if (req is not null && !RequirementRules.MustBeImplemented(req))
+        {
+            <p class="none">@(req.Kind == TaskGraph.Core.Requirement.Business ? "Бізнес-вимога досягається через пов'язані вимоги, а не напряму роботою." : "Обмеження діє на всю систему, тож окремої роботи не потребує.")</p>
+        }
+        else
+        {
+            <p class="none">Жодна історія чи задача не реалізує @Requirement.</p>
+        }
     }
     else if (Focus is not null)
     {
@@ -234,6 +274,17 @@
         if (tk > 0) parts.Add($"{tk} {Svg.Plural(tk, "задача", "задачі", "задач")}");
         return "на цьому кроці ще " + string.Join(" і ", parts);
     }
+
+    /// <summary>"<b>3</b> історії й <b>1</b> задачу" for a set of work items.</summary>
+    private RenderFragment Works(IReadOnlyCollection<string> ids) => __builder =>
+    {
+        var st = ids.Count(id => Plan.Item(id).IsStory);
+        var tk = ids.Count - st;
+        if (ids.Count == 0) { <text>нічого</text> return; }
+        if (st > 0) { <b>@st</b> @Svg.Plural(st, " історію", " історії", " історій") }
+        if (st > 0 && tk > 0) { <text> й </text> }
+        if (tk > 0) { <b>@tk</b> @Svg.Plural(tk, " задачу", " задачі", " задач") }
+    };
 
     private string? RequirementTitle(string id) => Document?.Requirements?.FirstOrDefault(r => r.Id == id)?.Title;
 

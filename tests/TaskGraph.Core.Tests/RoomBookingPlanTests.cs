@@ -145,6 +145,20 @@ public class RoomBookingPlanTests
     }
 
     [Fact]
+    public void RequirementsHaveKindsAndEveryOneIsImplemented()
+    {
+        var reqs = TestData.RoomBooking().Document!.Requirements!;
+        Assert.Equal(34, reqs.Count);
+        Assert.All(reqs, r => Assert.True(r.Kind is not null, r.Id));
+        Assert.Equal(13, reqs.Count(r => r.Kind == Requirement.User));
+        Assert.Equal(9, reqs.Count(r => r.Kind == Requirement.NonFunctional));
+        var nfr7 = reqs.Single(r => r.Id == "NFR-007");
+        Assert.Equal(("performance", "Не довше 1 с"), (nfr7.Quality, nfr7.Target));
+        Assert.Equal("unwanted", reqs.Single(r => r.Id == "REQ-017").Ears);
+        // LoadsWithoutWarnings above also means no unimplemented-requirement.
+    }
+
+    [Fact]
     public void TechnicalTasksCarryTheirOwnRequirements()
     {
         Assert.Equal(new[] { "NFR-007" }, P.RequirementsOf("F-1.2").ToArray());

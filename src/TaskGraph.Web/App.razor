@@ -38,11 +38,16 @@
         <label class="chk"><input type="checkbox" @bind="showSoft" /> Пунктирні</label>
         @if (Doc?.Requirements is { Count: > 0 } reqs)
         {
-            <select value="@requirement" @onchange="e => Go(new View(null, e.Value as string is { Length: > 0 } r ? r : null))" aria-label="Підсвітити задачі вимоги">
-                <option value="">Підсвітити вимогу…</option>
-                @foreach (var r in reqs)
+            <select value="@requirement" @onchange="e => Go(new View(null, e.Value as string is { Length: > 0 } r ? r : null))" aria-label="Вибрати вимогу">
+                <option value="">Вимога…</option>
+                @foreach (var group in reqs.GroupBy(r => r.Kind))
                 {
-                    <option value="@r.Id">@r.Id · @r.Title</option>
+                    <optgroup label="@RequirementText.KindName(group.Key)">
+                        @foreach (var r in group)
+                        {
+                            <option value="@r.Id">@r.Id · @r.Title</option>
+                        }
+                    </optgroup>
                 }
             </select>
         }
