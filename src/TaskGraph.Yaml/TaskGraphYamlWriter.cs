@@ -14,21 +14,12 @@ namespace TaskGraph.Yaml;
 /// </summary>
 public static partial class TaskGraphYamlWriter
 {
-    // Stories and tasks: the order a person reads them in. Other objects keep the order of the model.
-    private static readonly string[] WorkOrder =
-    [
-        "id", "title", "kind", "owner", "as", "want", "so_that", "description", "requirements", "acceptance",
-        "covers", "provides", "requires", "soft_requires", "decisions", "done_when", "steps", "tasks",
-    ];
+    // Tasks and requirements: the order a person reads them in. Other objects keep the order of the model.
+    private static readonly string[] TaskOrder =
+        ["id", "title", "covers", "requirements", "dod", "decisions", "done_when", "steps"];
 
-    // Requirements: what it is first, where it came from last.
     private static readonly string[] RequirementOrder =
-    [
-        "id", "title", "kind", "goal", "who", "can", "conditions", "ears", "text", "quality", "measure", "method", "target", "minimum",
-        "metric", "scope_out", "applies_to", "category", "formula", "consequences", "parties", "channel", "format", "fields",
-        "frequency", "on_error", "done_condition", "when", "after", "verification", "fit_criterion", "priority", "owner", "rationale",
-        "related", "source",
-    ];
+        ["id", "kind", "title", "text", "target", "goals", "priority", "source"];
 
     private const int FlowLimit = 110;
 
@@ -65,7 +56,7 @@ public static partial class TaskGraphYamlWriter
                 sb.Append(pad).Append(key).Append(":\n");
                 // Small records stay one per line when all of them can; a list never mixes the two styles.
                 var oneLine = a.All(x => x is JsonObject o && Flow(o) is not null);
-                var order = key switch { "stories" or "tasks" => WorkOrder, "requirements" => RequirementOrder, _ => null };
+                var order = key switch { "tasks" => TaskOrder, "requirements" => RequirementOrder, _ => null };
                 foreach (var (item, i) in a.Select((x, i) => (x!, i)))
                 {
                     if (spaced && i > 0) sb.Append('\n');

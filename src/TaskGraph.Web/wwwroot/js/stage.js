@@ -3,20 +3,20 @@ window.taskGraph = {
     // The document being edited lives only in this browser until it is saved elsewhere.
     loadDraft() {
         try {
-            const text = localStorage.getItem("taskgraph.draft");
-            return text ? { text, name: localStorage.getItem("taskgraph.draftName") || "" } : null;
+            const text = localStorage.getItem("taskgraph.draft.v2");
+            return text ? { text, name: localStorage.getItem("taskgraph.draftName.v2") || "" } : null;
         } catch { return null; }
     },
 
     saveDraft(text, name) {
         try {
-            localStorage.setItem("taskgraph.draft", text);
-            localStorage.setItem("taskgraph.draftName", name || "");
+            localStorage.setItem("taskgraph.draft.v2", text);
+            localStorage.setItem("taskgraph.draftName.v2", name || "");
         } catch { }
     },
 
     clearDraft() {
-        try { localStorage.removeItem("taskgraph.draft"); localStorage.removeItem("taskgraph.draftName"); } catch { }
+        try { localStorage.removeItem("taskgraph.draft.v2"); localStorage.removeItem("taskgraph.draftName.v2"); } catch { }
     },
 
     // Widest of the given texts in the given CSS font, in pixels (after web fonts have loaded).
