@@ -1,20 +1,15 @@
 @namespace TaskGraph.Web.Components
-@* How requirements, stories, tasks, criteria, capabilities and decisions are linked: one column per kind,
-   the neighbours of the selected node, or everything of the chosen kinds. *@
+@* How requirements, stories, tasks, criteria, capabilities and decisions are linked: one column per kind, every node
+   of the chosen kinds. Lines are hidden until a node is hovered or clicked; then only its own links show.
+   A second click on the same node opens its details. *@
 
 <div class="lg">
     <div class="bar ctl">
-        <div class="seg" role="group" aria-label="Глибина">
-            @foreach (var (d, label) in new[] { (1, "Сусіди"), (2, "Через одного"), (0, "Усе") })
-            {
-                <button aria-pressed="@(depth == d ? "true" : "false")" @onclick="() => { depth = d; Layout(); }">@label</button>
-            }
-        </div>
         @foreach (var (type, label) in TypeNames)
         {
             <label class="chk"><input type="checkbox" checked="@types.Contains(type)" @onchange="() => Toggle(type)" /> @label</label>
         }
-        <span class="mut small hint">@(Focus is null || depth == 0 ? "Натисніть вузол, щоб побачити лише його зв'язки." : $"Показано зв'язки {Label(Focus)}.")</span>
+        <span class="mut small hint">@Hint</span>
     </div>
 
     @if (Focus is not null && nodes.GetValueOrDefault(Focus) is { Type: "cap" or "dec" or "ac" } f)
@@ -25,21 +20,22 @@
         </div>
     }
 
-    <div class="lg-scroll">
+    <div class="lg-scroll" @onmouseleave="() => hover = null">
         <svg width="@Svg.N(W)" height="@Svg.N(H)" viewBox="0 0 @Svg.N(W) @Svg.N(H)" role="img" aria-label="Граф зв'язків">
             @foreach (var (col, x) in columnX)
             {
                 <g><text x="@Svg.N(x)" y="18" class="t-mut">@ColumnNames[col]</text></g>
             }
-            @foreach (var e in shownEdges)
+            <rect class="lg-bg" x="0" y="0" width="@Svg.N(W)" height="@Svg.N(H)" @onclick="Clear" @onmouseover="() => Hover(null)" />
+            @foreach (var e in activeEdges)
             {
-                <path d="@EdgePath(e)" class="le le-@e.Kind @(e.Soft ? "le-soft" : "") @(Touches(e) ? "on" : "")"><title>@EdgeTitle(e)</title></path>
+                <path d="@EdgePath(e)" class="le le-@e.Kind @(e.Soft ? "le-soft" : "")"><title>@EdgeTitle(e)</title></path>
             }
             @foreach (var n in shown)
             {
                 var (x, y) = pos[n.Key];
-                <g class="ln-node ln-@n.Type @(n.Key == Focus ? "focus" : "") @(Near(n.Key) ? "near" : "")" tabindex="0" role="button"
-                   aria-label="@($"{n.Label} {n.Title}")" @onclick="() => OnFocus.InvokeAsync(n.Key)" @onkeydown="e => Key(e, n.Key)">
+                <g class="ln-node ln-@n.Type @NodeClass(n.Key)" tabindex="0" role="button" aria-pressed="@(n.Key == marked ? "true" : "false")"
+                   aria-label="@($"{n.Label} {n.Title}")" @onclick="() => Click(n.Key)" @onmouseover="() => Hover(n.Key)" @onkeydown="e => Key(e, n.Key)">
                     <title>@n.Label · @n.Title</title>
                     <rect x="@Svg.N(x)" y="@Svg.N(y)" width="@Svg.N(NodeW)" height="@Svg.N(NodeH)" rx="5" />
                     <text x="@Svg.N(x + 8)" y="@Svg.N(y + NodeH / 2 + 4.5)"><tspan class="lid">@n.Label</tspan><tspan dx="6">@Short(n.Title, n.Label.Length)</tspan></text>
@@ -75,12 +71,12 @@
 
     private const double NodeW = 190, NodeH = 26, Gap = 8, ColGap = 90, Top = 32, Left = 64;
 
-    private int depth = 1;
-    // The overview hides capabilities by default: a few of them link to dozens of items and hide everything else.
-    private readonly HashSet<string> overviewTypes = ["req", "story", "task", "dec"];
-    private readonly HashSet<string> focusTypes = ["req", "story", "task", "cap", "dec"];
-    private bool Overview => Focus is null || depth == 0 || !nodes.ContainsKey(Focus);
-    private HashSet<string> types => Overview ? overviewTypes : focusTypes;
+    private readonly HashSet<string> types = ["req", "story", "task", "cap", "dec"];
+    // marked: the node clicked once (its links stay shown); hover previews another node's links.
+    private string? marked, hover, lastFocus;
+    private string? Active => hover ?? marked;
+    private List<Edge> activeEdges = [];
+    private HashSet<string> near = [];
     private Dictionary<string, Node> nodes = [];
     private List<Edge> edges = [];
     private List<Node> shown = [];
@@ -91,14 +87,55 @@
 
     protected override void OnParametersSet()
     {
+        // The node chosen elsewhere (the panel, the editor, the URL) is the marked one.
+        if (Focus != lastFocus) marked = lastFocus = Focus;
         Build();
         Layout();
+        Activate();
     }
+
+    private string Hint =>
+        Active is { } a && nodes.ContainsKey(a)
+            ? (a == marked && a != Focus ? $"Зв'язки {Label(a)}. Натисніть його ще раз, щоб відкрити опис." : $"Зв'язки {Label(a)}.")
+            : "Наведіть на вузол чи натисніть його, щоб побачити зв'язки.";
+
+    private void Hover(string? key)
+    {
+        if (hover == key) return;
+        hover = key;
+        Activate();
+    }
+
+    /// <summary>The first click keeps the node's links shown; a second click on it opens its details.</summary>
+    private Task Click(string key)
+    {
+        if (marked == key) return OnFocus.InvokeAsync(key);
+        marked = key;
+        Activate();
+        return Task.CompletedTask;
+    }
+
+    private void Clear()
+    {
+        marked = null;
+        Activate();
+    }
+
+    private void Activate()
+    {
+        var a = Active;
+        activeEdges = a is null ? [] : shownEdges.Where(e => e.From == a || e.To == a).ToList();
+        near = activeEdges.Select(e => e.From == a ? e.To : e.From).ToHashSet();
+    }
+
+    private string NodeClass(string key) =>
+        key == Active ? "focus" : near.Contains(key) ? "near" : Active is not null ? "dim" : "";
 
     private void Toggle(string type)
     {
         if (!types.Remove(type)) types.Add(type);
         Layout();
+        Activate();
     }
 
     private void Build()
@@ -150,22 +187,9 @@
         }
     }
 
-    private HashSet<string> Neighbours(string key, int steps)
-    {
-        var adjacent = edges.SelectMany(e => new[] { (e.From, e.To), (e.To, e.From) }).ToLookup(p => p.Item1, p => p.Item2);
-        var seen = new HashSet<string> { key };
-        var frontier = new List<string> { key };
-        for (var i = 0; i < steps; i++)
-        {
-            frontier = frontier.SelectMany(k => adjacent[k]).Where(seen.Add).ToList();
-        }
-        return seen;
-    }
-
     private void Layout()
     {
-        var keep = Overview ? nodes.Keys.ToHashSet() : Neighbours(Focus!, depth);
-        shown = nodes.Values.Where(n => keep.Contains(n.Key) && (types.Contains(n.Type) || n.Key == Focus)).ToList();
+        shown = nodes.Values.Where(n => types.Contains(n.Type) || n.Key == Focus).ToList();
         var shownKeys = shown.Select(n => n.Key).ToHashSet();
         shownEdges = edges.Where(e => shownKeys.Contains(e.From) && shownKeys.Contains(e.To)).ToList();
 
@@ -215,10 +239,6 @@
         return $"M{Svg.N(sx)},{Svg.N(sy)} C{Svg.N(sx + k)},{Svg.N(sy)} {Svg.N(tx - k)},{Svg.N(ty)} {Svg.N(tx)},{Svg.N(ty)}";
     }
 
-    private bool Touches(Edge e) => Focus is not null && (e.From == Focus || e.To == Focus);
-
-    private bool Near(string key) => Focus is not null && key != Focus && shownEdges.Any(e => (e.From == Focus && e.To == key) || (e.To == Focus && e.From == key));
-
     private string Label(string key) => nodes.GetValueOrDefault(key)?.Label ?? key;
 
     private string EdgeTitle(Edge e) => $"{Label(e.From)} → {Label(e.To)}: " + e.Kind switch
@@ -242,5 +262,5 @@
     }
 
     private Task Key(KeyboardEventArgs e, string key) =>
-        e.Key is "Enter" or " " ? OnFocus.InvokeAsync(key) : Task.CompletedTask;
+        e.Key is "Enter" or " " ? Click(key) : Task.CompletedTask;
 }
