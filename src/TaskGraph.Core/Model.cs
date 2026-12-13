@@ -1,8 +1,9 @@
 namespace TaskGraph.Core;
 
 // The file format taskgraph/1 as plain DTOs. Field names map to snake_case (see TaskGraphJson).
-// Nothing here is computed and nothing has a date or a duration. Order comes only from what tasks
-// provide and require: a task that requires a capability waits for the task that provides it.
+// Nothing here is computed and nothing has a date or a duration. Order comes only from what work items
+// provide and require: an item that requires a capability waits for the item that provides it.
+// A work item is a User Story (by default the whole story is one piece of work) or a separate task.
 
 public sealed class TaskGraphDocument
 {
@@ -15,6 +16,9 @@ public sealed class TaskGraphDocument
 
     /// <summary>Questions the requirements do not answer; people decide them.</summary>
     public List<Decision>? Decisions { get; set; }
+
+    /// <summary>Definition of Done shared by every story: a story is done when its criteria and these hold.</summary>
+    public List<string>? DefinitionOfDone { get; set; }
 
     public List<Story>? Stories { get; set; }
 
@@ -62,53 +66,63 @@ public sealed class AcceptanceCriterion
     public string? Text { get; set; }
 }
 
-/// <summary>A User Story (kind "story", the default) or a group of technical work (kind "technical").</summary>
-public sealed class Story
+/// <summary>What a User Story and a separate task have in common: both are work that gets a step.</summary>
+public abstract class WorkItem
+{
+    public string? Id { get; set; }
+    public string? Title { get; set; }
+    public string? Description { get; set; }
+
+    /// <summary>Capabilities this item makes available to others. Each capability has exactly one provider.</summary>
+    public List<string>? Provides { get; set; }
+
+    /// <summary>Capabilities this item cannot start without.</summary>
+    public List<string>? Requires { get; set; }
+
+    /// <summary>Capabilities this item can start without, using a test double; the final check needs the real one.</summary>
+    public List<string>? SoftRequires { get; set; }
+
+    /// <summary>
+    /// Acceptance criteria this item closes. A story closes its own criteria by itself, so here it lists only
+    /// criteria of other stories ("US-08/AC-7"); a task may also list "AC-1" of its own story.
+    /// </summary>
+    public List<string>? Covers { get; set; }
+
+    /// <summary>Requirements this item implements (a task: on top of its story's ones).</summary>
+    public List<string>? Requirements { get; set; }
+
+    /// <summary>Decisions the item cannot be finished without.</summary>
+    public List<string>? Decisions { get; set; }
+}
+
+/// <summary>
+/// A User Story (kind "story", the default) or a group of technical work (kind "technical").
+/// A User Story is itself one piece of work: its steps are the plan, its criteria say when it is done.
+/// A technical group only holds tasks.
+/// </summary>
+public sealed class Story : WorkItem
 {
     public const string KindStory = "story";
     public const string KindTechnical = "technical";
 
-    public string? Id { get; set; }
-    public string? Title { get; set; }
     public string? Kind { get; set; }
+    public string? Owner { get; set; }
     public string? As { get; set; }
     public string? Want { get; set; }
     public string? SoThat { get; set; }
-    public string? Description { get; set; }
-    public List<string>? Requirements { get; set; }
     public List<AcceptanceCriterion>? Acceptance { get; set; }
 
-    /// <summary>Capabilities every task of the story needs.</summary>
-    public List<string>? Requires { get; set; }
+    /// <summary>Implementation plan of the story: what to do, written by whoever does it. Not a list of criteria.</summary>
+    public List<string>? Steps { get; set; }
 
+    /// <summary>Separate tasks: parts other stories need earlier, parts done by other people, or technical work.</summary>
     public List<WorkTask>? Tasks { get; set; }
 
     public bool IsTechnical => Kind == KindTechnical;
 }
 
-/// <summary>A task inside a story: the unit of work that gets a step.</summary>
-public sealed class WorkTask
+/// <summary>A separate task. It has no criteria of its own, so it says when it is done.</summary>
+public sealed class WorkTask : WorkItem
 {
-    public string? Id { get; set; }
-    public string? Title { get; set; }
-    public string? Description { get; set; }
     public string? DoneWhen { get; set; }
-
-    /// <summary>Capabilities this task makes available to others. Each capability has exactly one provider.</summary>
-    public List<string>? Provides { get; set; }
-
-    /// <summary>Capabilities this task cannot start without.</summary>
-    public List<string>? Requires { get; set; }
-
-    /// <summary>Capabilities this task can start without, using a test double; the final check needs the real one.</summary>
-    public List<string>? SoftRequires { get; set; }
-
-    /// <summary>Acceptance criteria this task closes: "AC-1" of its own story or "US-08/AC-7" of another one.</summary>
-    public List<string>? Covers { get; set; }
-
-    /// <summary>Requirements that concern this task in particular, on top of its story's ones.</summary>
-    public List<string>? Requirements { get; set; }
-
-    /// <summary>Decisions the task cannot be finished without.</summary>
-    public List<string>? Decisions { get; set; }
 }

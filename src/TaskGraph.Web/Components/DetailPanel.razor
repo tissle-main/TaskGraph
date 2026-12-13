@@ -4,9 +4,9 @@
 <div class="det" aria-live="polite">
     @if (Requirement is not null && Highlight is { Count: > 0 })
     {
-        var stories = Plan.Stories.Where(s => s.TaskIds.Any(Highlight.Contains)).ToList();
-        var direct = Highlight.Where(id => Plan.Task(id).Source.Requirements?.Contains(Requirement) == true).ToList();
-        var steps = Highlight.Select(id => Plan.Task(id).Step).ToList();
+        var stories = Plan.Stories.Where(s => s.ItemIds.Any(Highlight.Contains)).ToList();
+        var direct = Highlight.Where(id => Plan.Item(id).Source.Requirements?.Contains(Requirement) == true).ToList();
+        var steps = Highlight.Select(id => Plan.Item(id).Step).ToList();
         var req = Document?.Requirements?.FirstOrDefault(r => r.Id == Requirement);
         <div>
             <h4>Якщо змінити вимогу</h4>
@@ -31,7 +31,7 @@
             <div class="chips">
                 @foreach (var s in stories)
                 {
-                    <button class="chip u" @onclick="() => OnSelect.InvokeAsync(s.TaskIds[0])">@s.Id</button>
+                    <button class="chip u" @onclick="() => OnSelect.InvokeAsync(s.ItemIds[0])">@s.Id</button>
                 }
             </div>
         </div>
@@ -42,7 +42,7 @@
     }
     else if (Focus is not null)
     {
-        var t = Plan.Task(Focus);
+        var t = Plan.Item(Focus);
         var s = Plan.Story(t.StoryId);
         var into = Plan.Edges.Where(e => e.To == t.Id).ToList();
         var outOf = Plan.Edges.Where(e => e.From == t.Id).ToList();
@@ -50,15 +50,16 @@
         var softIn = into.Where(e => e.Soft).ToList();
         var hardOut = outOf.Where(e => !e.Soft).ToList();
         var softOut = outOf.Where(e => e.Soft).ToList();
-        var sameStep = Plan.Width(t.Step) - 1;
+        var task = t.Source as WorkTask;
         <div>
-            <p class="tid">@t.Id</p>
+            <p class="tid">@(t.IsStory ? $"Історія {t.Id}" : $"Задача {t.Id} · {(s.IsTechnical ? "технічна група" : "історія")} {s.Id}")@(s.Source.Owner is { } owner ? $" · власник: {owner}" : "")</p>
             <h3>@t.Title</h3>
-            <p class="meta">
-                <b>Крок @t.Step</b> з @Plan.Steps ·
-                @(sameStep == 0 ? "на цьому кроці більше нічого" : $"на цьому кроці ще {sameStep} {Svg.Plural(sameStep, "задача", "задачі", "задач")}")
-            </p>
-            @if (t.Source.DoneWhen is { } done) { <p class="body"><span class="mut">Готово, коли:</span> @done</p> }
+            @if (t.IsStory && s.Source.As is not null && s.Source.Want is not null)
+            {
+                <p class="story">@StorySentence(s.Source)</p>
+            }
+            <p class="meta"><b>Крок @t.Step</b> з @Plan.Steps · @SameStep(t)</p>
+            @if (task?.DoneWhen is { } done) { <p class="body"><span class="mut">Готово, коли:</span> @done</p> }
             @if (t.Source.Provides is { Count: > 0 } provides)
             {
                 <p class="body gives-h"><span class="mut">Дає:</span></p>
@@ -66,7 +67,7 @@
                     @foreach (var c in provides)
                     {
                         var n = Plan.Consumers(c).Count;
-                        <li><code class="cap">@c</code> <span class="mut small">— @(n == 0 ? "поки нікому не потрібна" : $"потрібна {n} {Svg.Plural(n, "задачі", "задачам", "задачам")}")</span>
+                        <li><code class="cap">@c</code> <span class="mut small">— @(n == 0 ? "поки нікому не потрібна" : $"потрібна {n} {Svg.Plural(n, "роботі", "роботам", "роботам")}")</span>
                             @if (CapabilityText(c) is { } ct) { <span class="cap-text">@ct</span> }
                         </li>
                     }
@@ -74,7 +75,7 @@
             }
             @if (t.Source.Covers is { Count: > 0 } covers)
             {
-                <p class="body gives-h"><span class="mut">Закриває критерії:</span></p>
+                <p class="body gives-h"><span class="mut">@(t.IsStory ? "Закриває також критерії інших історій:" : "Бере на себе критерії:")</span></p>
                 <ul class="criteria">
                     @foreach (var c in covers)
                     {
@@ -90,7 +91,7 @@
                     {
                         <p><b>Чекає на рішення @x.Id:</b> @x.Question</p>
                         @if (x.Options is { Count: > 0 } opts) { <p class="mut small">Варіанти: @string.Join(" · ", opts)</p> }
-                        @if (x.Owner is { } owner) { <p class="mut small">Вирішує: @owner</p> }
+                        @if (x.Owner is { } decider) { <p class="mut small">Вирішує: @decider</p> }
                         @if (x.Description is { } why) { <p class="mut small">@why</p> }
                     }
                     else
@@ -101,8 +102,17 @@
                 </div>
             }
         </div>
+        @if (t.IsStory && s.Source.Steps is { Count: > 0 } steps)
+        {
+            <div>
+                <h4>Кроки реалізації</h4>
+                <ol class="steps">
+                    @foreach (var st in steps) { <li>@st</li> }
+                </ol>
+            </div>
+        }
         <div>
-            <h4>@(hardIn.Count == 0 ? "Нічого не потребує: можна починати одразу" : $"Потребує результатів {hardIn.Count} {Svg.Plural(hardIn.Count, "задачі", "задач", "задач")}")</h4>
+            <h4>@(hardIn.Count == 0 ? "Нічого не потребує: можна починати одразу" : $"Потребує · {hardIn.Count}")</h4>
             @if (hardIn.Count > 0)
             {
                 <div class="chips">
@@ -125,7 +135,7 @@
             @if (into.Count > 0) { <p class="chain">Усього в ланцюгу: @Plan.Upstream(t.Id).Count</p> }
         </div>
         <div>
-            <h4>@(outOf.Count == 0 ? "Більше нікому не потрібна: кінцева задача" : hardOut.Count == 0 ? "Без неї нічого не зупиниться" : $"Потрібна {hardOut.Count} {Svg.Plural(hardOut.Count, "задачі", "задачам", "задачам")}")</h4>
+            <h4>@(outOf.Count == 0 ? "Від неї ніхто не залежить" : hardOut.Count == 0 ? "Без неї ніхто не зупиниться" : $"Від неї залежать · {hardOut.Count}")</h4>
             @if (hardOut.Count > 0)
             {
                 <div class="chips">
@@ -148,31 +158,41 @@
             @if (outOf.Count > 0) { <p class="chain">Усього в ланцюгу: @Plan.Downstream(t.Id).Count</p> }
         </div>
         <div class="story-block">
-            <h4>Історія @s.Id · @s.Title@(s.IsTechnical ? " · технічна робота" : "")</h4>
-            @if (s.Source.As is not null && s.Source.Want is not null)
+            @if (!t.IsStory)
             {
-                <p class="story">@StorySentence(s.Source)</p>
+                <h4>@(s.IsTechnical ? "Технічна група" : "Історія") @s.Id · @s.Title</h4>
+                @if (s.Source.As is not null && s.Source.Want is not null) { <p class="story">@StorySentence(s.Source)</p> }
             }
             @if (s.Source.Acceptance is { Count: > 0 } acs)
             {
-                <h5>Критерії приймання:</h5>
+                <h5>@(t.IsStory ? "Готово, коли виконано критерії приймання:" : "Критерії приймання історії:")</h5>
                 <ul class="criteria">
                     @foreach (var ac in acs)
                     {
-                        var by = Plan.CoveringTasks($"{s.Id}/{ac.Id}");
-                        <li class="@(by.Count == 0 ? "uncovered" : "")"><b>@ac.Id</b> @ac.Text
-                            <span class="by">
-                                @if (by.Count == 0) { <span>не закриває жодна задача</span> }
-                                @foreach (var id in by)
-                                {
-                                    <button class="link @(id == t.Id ? "here" : "")" @onclick="() => OnSelect.InvokeAsync(id)">@id</button>
-                                }
-                            </span>
+                        var also = Plan.CoveringItems($"{s.Id}/{ac.Id}").Where(id => id != s.Id).ToList();
+                        <li><b>@ac.Id</b> @ac.Text
+                            @if (also.Count > 0)
+                            {
+                                <span class="by">
+                                    <span>разом з</span>
+                                    @foreach (var id in also)
+                                    {
+                                        <button class="link @(id == t.Id ? "here" : "")" @onclick="() => OnSelect.InvokeAsync(id)">@id</button>
+                                    }
+                                </span>
+                            }
                         </li>
                     }
                 </ul>
             }
-            @foreach (var (label, reqs) in new[] { ("Вимоги історії:", s.Source.Requirements), ("Вимоги задачі:", t.Source.Requirements) })
+            @if (t.IsStory && Document?.DefinitionOfDone is { Count: > 0 } dod)
+            {
+                <h5>і Definition of Done проєкту:</h5>
+                <ul class="dod">
+                    @foreach (var x in dod) { <li>@x</li> }
+                </ul>
+            }
+            @foreach (var (label, reqs) in new[] { ("Вимоги історії:", s.Source.Requirements), ("Вимоги задачі:", t.IsStory ? null : t.Source.Requirements) })
             {
                 @if (reqs is { Count: > 0 })
                 {
@@ -190,7 +210,7 @@
     }
     else
     {
-        <p class="none">Виберіть задачу на діаграмі.</p>
+        <p class="none">Виберіть історію чи задачу на діаграмі.</p>
     }
 </div>
 
@@ -202,6 +222,18 @@
     [Parameter] public IReadOnlySet<string>? Highlight { get; set; }
     [Parameter] public EventCallback<string> OnSelect { get; set; }
     [Parameter] public EventCallback<string> OnRequirement { get; set; }
+
+    /// <summary>"на цьому кроці ще 9 історій і 3 задачі".</summary>
+    private string SameStep(PlannedItem t)
+    {
+        var others = Plan.Items.Where(i => i.Step == t.Step && i.Id != t.Id).ToList();
+        if (others.Count == 0) return "на цьому кроці більше нічого";
+        var (st, tk) = (others.Count(i => i.IsStory), others.Count(i => !i.IsStory));
+        var parts = new List<string>();
+        if (st > 0) parts.Add($"{st} {Svg.Plural(st, "історія", "історії", "історій")}");
+        if (tk > 0) parts.Add($"{tk} {Svg.Plural(tk, "задача", "задачі", "задач")}");
+        return "на цьому кроці ще " + string.Join(" і ", parts);
+    }
 
     private string? RequirementTitle(string id) => Document?.Requirements?.FirstOrDefault(r => r.Id == id)?.Title;
 

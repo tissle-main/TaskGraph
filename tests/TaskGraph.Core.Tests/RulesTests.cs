@@ -14,90 +14,99 @@ public class RulesTests
     private static string FirstError(LoadResult r) => r.Diagnostics.Errors.Select(e => e.Code).FirstOrDefault() ?? "none";
 
     [Fact]
-    public void TasksThatNeedNothingShareStepOne()
+    public void StoriesThatNeedNothingShareStepOne()
     {
         var r = Load("""
-              - id: S1
-                title: One
-                tasks:
-                  - { id: a, title: A }
-                  - { id: b, title: B }
-              - id: S2
-                title: Two
-                tasks:
-                  - { id: c, title: C }
+              - { id: S1, title: One }
+              - { id: S2, title: Two }
+              - { id: S3, title: Three }
             """);
         Assert.True(r.Success);
         Assert.Equal(1, r.Plan!.Steps);
         Assert.Equal(3, r.Plan.Width(1));
+        Assert.True(r.Plan.Item("S1").IsStory);
     }
 
     [Fact]
-    public void TaskComesAfterTheProviderOfWhatItRequires()
+    public void StoryComesAfterTheProviderOfWhatItRequires()
     {
         var r = Load("""
-              - id: S1
-                title: One
-                tasks:
-                  - { id: a, title: A, provides: [x] }
-                  - { id: b, title: B, provides: [y], requires: [x] }
-                  - { id: c, title: C, requires: [y] }
-                  - { id: d, title: D, requires: [x] }
+              - { id: a, title: A, provides: [x] }
+              - { id: b, title: B, provides: [y], requires: [x] }
+              - { id: c, title: C, requires: [y] }
+              - { id: d, title: D, requires: [x] }
             """);
         Assert.Equal(3, r.Plan!.Steps);
-        Assert.Equal(2, r.Plan.Task("d").Step);
+        Assert.Equal(2, r.Plan.Item("d").Step);
         Assert.Equal("b", r.Plan.Providers["y"]);
     }
 
     [Fact]
-    public void StoryRequiresApplyToAllItsTasks()
+    public void SeparateTaskDoesNotInheritItsStoryNeeds()
     {
+        // The task exists so that others can start before the story is done.
         var r = Load("""
-              - id: S1
-                title: One
-                tasks:
-                  - { id: a, title: A }
-                  - { id: b, title: B, provides: [x] }
+              - { id: S1, title: One, provides: [x] }
               - id: S2
                 title: Two
                 requires: [x]
                 tasks:
-                  - { id: c, title: C }
-                  - { id: d, title: D }
+                  - { id: t, title: T, provides: [y], done_when: Y works }
+              - { id: S3, title: Three, requires: [y] }
             """);
-        Assert.Equal(2, r.Plan!.Task("c").Step);
-        Assert.Equal(2, r.Plan.Task("d").Step);
-        Assert.Contains(r.Plan.Edges, e => e is { From: "b", Soft: false, ViaStory: true });
+        Assert.True(r.Success);
+        Assert.Equal(2, r.Plan!.Item("S2").Step);
+        Assert.Equal(1, r.Plan.Item("t").Step);
+        Assert.Equal(2, r.Plan.Item("S3").Step);
+        Assert.Equal(new[] { "S2", "t" }, r.Plan.Story("S2").ItemIds);
     }
 
     [Fact]
-    public void SoftRequiresDoNotMoveTasks()
+    public void TechnicalGroupOnlyHoldsTasks()
     {
         var r = Load("""
-              - id: S
-                title: S
+              - id: G
+                kind: technical
+                title: Group
                 tasks:
-                  - { id: a, title: A, provides: [x] }
-                  - { id: b, title: B, soft_requires: [x] }
+                  - { id: a, title: A, provides: [x], done_when: Done }
+              - { id: S, title: S, requires: [x] }
             """);
-        Assert.Equal(1, r.Plan!.Task("b").Step);
+        Assert.True(r.Success);
+        Assert.DoesNotContain(r.Plan!.Items, i => i.Id == "G");
+        Assert.Equal(new[] { "a" }, r.Plan.Story("G").ItemIds);
+        Assert.Equal(2, r.Plan.Item("S").Step);
+    }
+
+    [Fact]
+    public void SoftRequiresDoNotMoveWork()
+    {
+        var r = Load("""
+              - { id: a, title: A, provides: [x] }
+              - { id: b, title: B, soft_requires: [x] }
+            """);
+        Assert.Equal(1, r.Plan!.Item("b").Step);
         Assert.Contains(r.Plan.Edges, e => e is { From: "a", To: "b", Soft: true });
     }
 
     [Theory]
-    [InlineData("- { id: S, title: S, tasks: [{ id: a, title: A, provides: [x], requires: [y] }, { id: b, title: B, provides: [y], requires: [x] }] }", "cycle")]
-    [InlineData("- { id: S, title: S, tasks: [{ id: a, title: A, requires: [zz] }] }", "no-provider")]
-    [InlineData("- { id: S, title: S, tasks: [{ id: a, title: A, provides: [x] }, { id: b, title: B, provides: [x] }] }", "duplicate-provider")]
-    [InlineData("- { id: S, title: S, tasks: [{ id: a, title: A, provides: [x], requires: [x] }] }", "self-ref")]
-    [InlineData("- { id: S, title: S, tasks: [{ id: a, title: A, requires: [x, x] }, { id: b, title: B, provides: [x] }] }", "duplicate-ref")]
-    [InlineData("- { id: S, title: S, tasks: [{ id: a, title: A, provides: ['x y'] }] }", "bad-id")]
-    [InlineData("- { id: S, title: S, tasks: [] }", "required")]
-    [InlineData("- { id: S, title: S, kind: epic, tasks: [{ id: a, title: A }] }", "bad-kind")]
-    [InlineData("- { id: S, title: S, tasks: [{ id: a, title: A }, { id: a, title: B }] }", "duplicate-id")]
-    [InlineData("- { id: S, title: S, tasks: [{ id: a, title: A, covers: [AC-9] }] }", "unknown-acceptance")]
-    [InlineData("- { id: S, title: S, acceptance: [{ id: AC-1, text: T }], tasks: [{ id: a, title: A, covers: [Z/AC-1] }] }", "unknown-acceptance")]
-    [InlineData("- { id: S, title: S, acceptance: [{ id: AC-1, text: T }, { id: AC-1, text: U }], tasks: [{ id: a, title: A, covers: [AC-1] }] }", "duplicate-id")]
-    [InlineData("- { id: S, title: S, tasks: [{ id: a, title: A, decisions: [D-1] }] }", "unknown-decision")]
+    [InlineData("- { id: a, title: A, provides: [x], requires: [y] }\n  - { id: b, title: B, provides: [y], requires: [x] }", "cycle")]
+    [InlineData("- { id: a, title: A, requires: [zz] }", "no-provider")]
+    [InlineData("- { id: a, title: A, provides: [x], tasks: [{ id: t, title: T, provides: [x], done_when: D }] }", "duplicate-provider")]
+    [InlineData("- { id: a, title: A, provides: [x], requires: [x] }", "self-ref")]
+    [InlineData("- { id: a, title: A, requires: [x, x] }\n  - { id: b, title: B, provides: [x] }", "duplicate-ref")]
+    [InlineData("- { id: a, title: A, provides: ['x y'] }", "bad-id")]
+    [InlineData("- { id: G, title: G, kind: technical, tasks: [] }", "required")]
+    [InlineData("- { id: S, title: S, steps: [''] }", "required")]
+    [InlineData("- { id: S, title: S, kind: epic }", "bad-kind")]
+    [InlineData("- { id: S, title: S, tasks: [{ id: S, title: T, done_when: D }] }", "duplicate-id")]
+    [InlineData("- { id: G, title: G, kind: technical, provides: [x], tasks: [{ id: a, title: A, done_when: D }] }", "group-field")]
+    [InlineData("- { id: G, title: G, kind: technical, steps: [Do it], tasks: [{ id: a, title: A, done_when: D }] }", "group-field")]
+    [InlineData("- { id: S, title: S, tasks: [{ id: a, title: A, covers: [AC-9], done_when: D }] }", "unknown-acceptance")]
+    [InlineData("- { id: S, title: S, covers: [Z/AC-1] }", "unknown-acceptance")]
+    [InlineData("- { id: S, title: S, acceptance: [{ id: AC-1, text: T }], covers: [AC-1] }", "own-acceptance")]
+    [InlineData("- { id: S, title: S, acceptance: [{ id: AC-1, text: T }, { id: AC-1, text: U }] }", "duplicate-id")]
+    [InlineData("- { id: S, title: S, decisions: [D-1] }", "unknown-decision")]
     public void InvalidFilesAreRejected(string stories, string expectedCode)
     {
         var r = Load("  " + stories);
@@ -111,39 +120,35 @@ public class RulesTests
     [InlineData("after: [b]")]
     [InlineData("status: done")]
     [InlineData("needs_decision: Що робити?")]
-    public void DurationsDatesStatusAndOldFieldsAreNotPartOfTheFormat(string field)
+    [InlineData("done_when: Готово")]
+    public void DatesStatusOldFieldsAndStoryDoneWhenAreNotPartOfTheFormat(string field)
     {
-        var r = Load($"  - {{ id: S, title: S, tasks: [{{ id: a, title: A, {field} }}] }}");
+        // A story is done when its criteria and the Definition of Done hold, so it has no done_when.
+        var r = Load($"  - {{ id: S, title: S, {field} }}");
         Assert.Equal("syntax", FirstError(r));
     }
 
     [Fact]
     public void UnknownRequirementIsRejectedOnlyWhenRequirementsAreListed()
     {
-        const string story = "  - { id: S, title: S, requirements: [R-9], tasks: [{ id: a, title: A }] }";
+        const string story = "  - { id: S, title: S, requirements: [R-9] }";
         Assert.True(Load(story).Success);
         Assert.Equal("unknown-requirement", FirstError(Load(story, "requirements:\n  - { id: R-1, title: One }")));
-    }
-
-    [Fact]
-    public void StoriesHaveNoSoftRequires()
-    {
-        var r = Load("  - { id: S, title: S, soft_requires: [x], tasks: [{ id: a, title: A }] }");
-        Assert.Equal("syntax", FirstError(r));
     }
 
     [Fact]
     public void TaskRequirementsAreCheckedAndAddedToTheStoryOnes()
     {
         const string reqs = "requirements:\n  - { id: R-1, title: One }\n  - { id: R-2, title: Two }";
-        var r = Load("  - { id: S, title: S, requirements: [R-1], tasks: [{ id: a, title: A, requirements: [R-2] }] }", reqs);
+        var r = Load("  - { id: S, title: S, requirements: [R-1], tasks: [{ id: a, title: A, requirements: [R-2], done_when: D }] }", reqs);
         Assert.True(r.Success);
         Assert.Equal(["R-1", "R-2"], r.Plan!.RequirementsOf("a").Order().ToArray());
-        Assert.Equal("unknown-requirement", FirstError(Load("  - { id: S, title: S, tasks: [{ id: a, title: A, requirements: [R-9] }] }", reqs)));
+        Assert.Equal(["R-1"], r.Plan.RequirementsOf("S").ToArray());
+        Assert.Equal("unknown-requirement", FirstError(Load("  - { id: S, title: S, tasks: [{ id: a, title: A, requirements: [R-9], done_when: D }] }", reqs)));
     }
 
     [Fact]
-    public void TasksCoverCriteriaOfTheirOwnAndOtherStories()
+    public void StoryClosesItsOwnCriteriaAndOthersCanTakeSome()
     {
         var r = Load("""
               - id: S1
@@ -152,30 +157,29 @@ public class RulesTests
                   - { id: AC-1, text: First }
                   - { id: AC-2, text: Second }
                 tasks:
-                  - { id: a, title: A, covers: [AC-1] }
+                  - { id: t1, title: T, covers: [AC-1], done_when: D }
               - id: S2
                 title: Two
-                tasks:
-                  - { id: b, title: B, covers: [S1/AC-2, S1/AC-1] }
+                covers: [S1/AC-2]
             """);
         Assert.True(r.Success);
         Assert.Empty(r.Diagnostics.Warnings);
-        Assert.Equal(["a", "b"], r.Plan!.CoveringTasks("S1/AC-1").Order().ToArray());
-        Assert.Equal(["b"], r.Plan.CoveringTasks("S1/AC-2").ToArray());
+        Assert.Equal(["S1", "t1"], r.Plan!.CoveringItems("S1/AC-1").Order().ToArray());
+        Assert.Equal(["S1", "S2"], r.Plan.CoveringItems("S1/AC-2").Order().ToArray());
     }
 
     [Fact]
-    public void UncoveredCriterionIsAWarning()
+    public void SeparateTaskWithoutDoneWhenIsAWarning()
     {
-        var r = Load("  - { id: S, title: S, acceptance: [{ id: AC-1, text: T }], tasks: [{ id: a, title: A }] }");
+        var r = Load("  - { id: S, title: S, tasks: [{ id: a, title: A }] }");
         Assert.True(r.Success);
-        Assert.Equal("uncovered-acceptance", r.Diagnostics.Warnings.Single().Code);
+        Assert.Equal("no-done-when", r.Diagnostics.Warnings.Single().Code);
     }
 
     [Fact]
     public void CapabilityListCatchesUnknownNamesAndUnusedEntries()
     {
-        const string stories = "  - { id: S, title: S, tasks: [{ id: a, title: A, provides: [x] }, { id: b, title: B, requires: [x, y] }, { id: c, title: C, provides: [y] }] }";
+        const string stories = "  - { id: a, title: A, provides: [x] }\n  - { id: b, title: B, requires: [x, y] }\n  - { id: c, title: C, provides: [y] }";
         Assert.True(Load(stories).Success);
 
         var r = Load(stories, "capabilities:\n  - { id: x, description: X }\n  - { id: z, description: Z }");
@@ -185,25 +189,33 @@ public class RulesTests
     }
 
     [Fact]
-    public void DecisionsAreReferencedAndAnOpenOneDoesNotMoveTasks()
+    public void DecisionsAreReferencedAndAnOpenOneDoesNotMoveWork()
     {
         const string decisions = """
             decisions:
               - { id: D-1, question: "How?", options: [One, Two], owner: PO }
               - { id: D-2, question: "Why?", decision: Because }
             """;
-        var r = Load("  - { id: S, title: S, tasks: [{ id: a, title: A, decisions: [D-1] }] }", decisions);
+        var r = Load("  - { id: S, title: S, decisions: [D-1] }", decisions);
         Assert.True(r.Success);
-        Assert.Equal(1, r.Plan!.Task("a").Step);
+        Assert.Equal(1, r.Plan!.Item("S").Step);
         Assert.Equal("unused-decision", r.Diagnostics.Warnings.Single().Code);
         Assert.True(r.Document!.Decisions![0].IsOpen);
         Assert.False(r.Document.Decisions[1].IsOpen);
     }
 
     [Fact]
+    public void DefinitionOfDoneIsSharedByTheProject()
+    {
+        var r = Load("  - { id: S, title: S }", "definition_of_done: [Тести зелені в CI]");
+        Assert.True(r.Success);
+        Assert.Equal(["Тести зелені в CI"], r.Document!.DefinitionOfDone!.ToArray());
+    }
+
+    [Fact]
     public void UnusedCapabilityIsAWarning()
     {
-        var r = Load("  - { id: S, title: S, tasks: [{ id: a, title: A, provides: [x] }] }");
+        var r = Load("  - { id: S, title: S, provides: [x] }");
         Assert.True(r.Success);
         Assert.Equal("unused-provide", r.Diagnostics.Warnings.Single().Code);
     }
@@ -212,11 +224,8 @@ public class RulesTests
     public void SameCapabilityHardAndSoftIsAWarning()
     {
         var r = Load("""
-              - id: S
-                title: S
-                tasks:
-                  - { id: a, title: A, provides: [x] }
-                  - { id: b, title: B, requires: [x], soft_requires: [x] }
+              - { id: a, title: A, provides: [x] }
+              - { id: b, title: B, requires: [x], soft_requires: [x] }
             """);
         Assert.True(r.Success);
         Assert.Equal("hard-and-soft", r.Diagnostics.Warnings.Single().Code);

@@ -13,7 +13,7 @@
         <div class="figs" title="Історії — рядки, кроки виконання — колонки. Задачі в одній колонці можна робити паралельно.">
             <span class="last"><b>@Plan.Steps</b> @Svg.Plural(Plan.Steps, "крок", "кроки", "кроків")</span>
             <span><b>@WidestCount</b> паралельно на кроці @WidestStep</span>
-            <span><b>@StoryCount</b> @Svg.Plural(StoryCount, "історія", "історії", "історій"), <b>@Plan.Tasks.Count</b> @Svg.Plural(Plan.Tasks.Count, "задача", "задачі", "задач")</span>
+            <span><b>@StoryCount</b> @Svg.Plural(StoryCount, "історія", "історії", "історій"), <b>@TaskCount</b> @Svg.Plural(TaskCount, "окрема задача", "окремі задачі", "окремих задач")</span>
         </div>
     }
     <div class="files">
@@ -109,7 +109,9 @@
                 <span><i class="sw down"></i>хто чекає</span>
                 <span><i class="ln"></i>обов'язкова залежність</span>
                 <span><i class="ln soft"></i>можна з тестовою заміною</span>
-                <span><i class="sw tech"></i>технічна</span>
+                <span><i class="sw story"></i>історія</span>
+            <span><i class="sw task"></i>окрема задача</span>
+            <span><i class="sw tech"></i>технічна група</span>
             <span><i class="sw blocked"></i>чекає на рішення</span>
             </div>
         </aside>
@@ -139,17 +141,18 @@
 
     private IReadOnlySet<string>? Highlight =>
         Plan is null || string.IsNullOrEmpty(requirement) ? null :
-        Plan.Tasks.Where(t => Plan.RequirementsOf(t.Id).Contains(requirement)).Select(t => t.Id).ToHashSet();
+        Plan.Items.Where(t => Plan.RequirementsOf(t.Id).Contains(requirement)).Select(t => t.Id).ToHashSet();
 
-    /// <summary>Tasks that wait for a decision nobody has made yet.</summary>
+    /// <summary>Stories and tasks that wait for a decision nobody has made yet.</summary>
     private IReadOnlySet<string> Blocked =>
         Doc?.Decisions?.Where(d => d.IsOpen).Select(d => d.Id!).ToHashSet() is { Count: > 0 } open && Plan is not null
-            ? Plan.Tasks.Where(t => t.Source.Decisions?.Any(open.Contains) == true).Select(t => t.Id).ToHashSet()
+            ? Plan.Items.Where(t => t.Source.Decisions?.Any(open.Contains) == true).Select(t => t.Id).ToHashSet()
             : new HashSet<string>();
 
     private int WidestStep => Plan is null ? 0 : Enumerable.Range(1, Math.Max(1, Plan.Steps)).MaxBy(Plan.Width);
     private int WidestCount => Plan?.Width(WidestStep) ?? 0;
     private int StoryCount => Plan?.Stories.Count(s => !s.IsTechnical) ?? 0;
+    private int TaskCount => Plan?.Items.Count(i => !i.IsStory) ?? 0;
 
     protected override void OnInitialized()
     {
@@ -238,7 +241,7 @@
 
     private void ShowView(View view)
     {
-        pinned = view.Task is { } id && Plan?.Tasks.Any(t => t.Id == id) == true ? id : null;
+        pinned = view.Task is { } id && Plan?.Items.Any(t => t.Id == id) == true ? id : null;
         requirement = view.Requirement is { } r && Doc?.Requirements?.Any(q => q.Id == r) == true ? r : "";
         hover = null;
     }
